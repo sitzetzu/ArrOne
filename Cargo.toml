@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/vault", "crates/store", "crates/platform", "crates/provision", "crates/connectors/servarr", "crates/cli", "src-tauri"]
+members = ["crates/core", "crates/vault", "crates/store", "crates/platform", "crates/provision", "crates/monitor", "crates/connectors/servarr", "crates/cli", "src-tauri"]
 resolver = "2"
 
 [workspace.package]
@@ -13,6 +13,7 @@ arrone-core = { path = "crates/core" }
 arrone-platform = { path = "crates/platform" }
 arrone-vault = { path = "crates/vault" }
 arrone-provision = { path = "crates/provision" }
+arrone-monitor = { path = "crates/monitor" }
 arrone-store = { path = "crates/store" }
 tracing = "0.1"
 arrone-servarr = { path = "crates/connectors/servarr" }

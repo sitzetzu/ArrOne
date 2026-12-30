@@ -1,0 +1,11 @@
+[package]
+name = "arrone-monitor"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+arrone-core.workspace = true
+serde.workspace = true
+tracing.workspace = true

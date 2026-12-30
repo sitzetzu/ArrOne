@@ -9,3 +9,4 @@ Only entries that affect later updates or fixes (rule: `docs/PLAN.md` section 12
 - Logs: `%LOCALAPPDATA%\ArrOne\logs\{app,cli}.<date>.jsonl`, 7 days, secrets masked, level from `ARRONE_LOG`.
 - Database schema 1 (secrets table). A database from a newer version is refused.
 - Setup wizard saves answers to `%LOCALAPPDATA%\ArrOne\setup.json` and the password, DPAPI-encrypted, to `arrone.db`. It installs nothing yet.
+- The desktop app re-checks every 30 s and logs a check only when it changes.

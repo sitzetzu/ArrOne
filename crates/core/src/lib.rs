@@ -32,7 +32,7 @@ pub enum Level {
 }
 
 /// One doctor result. `code` is stable and searchable.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Check {
     pub id: &'static str,
     pub level: Level,

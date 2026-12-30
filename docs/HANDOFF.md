@@ -9,14 +9,14 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 
 ## State
 - Nothing is merged; `main` holds only README, LICENSE and `.gitignore`.
-- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr.
-- Newest branch: `task/p2a-servarr`. Branch the next task from it.
-- Next: P2b (monitor), then the minimal broker.
-- Waiting on owner: merge #1 to #7; updater signing key for P1c.
+- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor.
+- Newest branch: `task/p2b-monitor`. Branch the next task from it.
+- Next: P2c (minimal broker).
+- Waiting on owner: merge the stacked pull requests; updater signing key for P1c.
 
 ## Not yet tested in the sandbox
 - Only the P1b installer was run there (window showed live Sonarr checks).
-- Untested: saving the setup wizard (DPAPI and database in the real app), Radarr and Prowlarr in the window, any fully optimized build.
+- Untested: saving the setup wizard (DPAPI and database in the real app), Radarr and Prowlarr in the window, the monitor (30 s re-check, stale label), any fully optimized build.
 
 ## Owner rules
 - Terse replies (`/caveman`), smallest complete change (`/ponytail`).

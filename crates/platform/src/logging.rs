@@ -44,7 +44,7 @@ pub fn init_logging(name: &str, redact: fn(&str) -> String) -> Result<PathBuf, S
     let dir = crate::data_dir()?.join("logs");
     // The appender complains on stderr if it prunes a folder that does not exist yet.
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    // shortcut: rotates daily and keeps 7 files, no size cap; add one if a poller starts logging.
+    // shortcut: rotates daily and keeps 7 files, no size cap; the monitor logs changes only, add one if a check starts flapping.
     let file = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
         .filename_prefix(name)
