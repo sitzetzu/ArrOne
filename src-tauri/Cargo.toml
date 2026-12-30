@@ -13,6 +13,9 @@ arrone-core.workspace = true
 arrone-sonarr.workspace = true
 arrone-platform.workspace = true
 arrone-vault.workspace = true
+arrone-provision.workspace = true
+arrone-store.workspace = true
+serde.workspace = true
 tauri = { version = "2", features = [] }
 
 [features]

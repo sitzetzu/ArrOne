@@ -41,11 +41,7 @@ impl<'a, M: MakeWriter<'a>> MakeWriter<'a> for Redacting<M> {
 
 /// `name` is the file prefix, one per binary. Level comes from `ARRONE_LOG`.
 pub fn init_logging(name: &str, redact: fn(&str) -> String) -> Result<PathBuf, String> {
-    let dir = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .ok_or("LOCALAPPDATA is not set")?
-        .join("ArrOne")
-        .join("logs");
+    let dir = crate::data_dir()?.join("logs");
     // The appender complains on stderr if it prunes a folder that does not exist yet.
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // shortcut: rotates daily and keeps 7 files, no size cap; add one if a poller starts logging.
