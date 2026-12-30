@@ -14,7 +14,7 @@ Cargo workspace. Compile-time modules, no runtime DLL plugins.
 | `store` | SQLite, migrations, journal, audit | core |
 | `vault` | Secrets, export/import, redaction | core |
 | `platform` | Services, registry, ACLs, DPAPI, signatures, pipes | core |
-| `connectors/<app>` | One crate per app: discover, auth, wire, health | core |
+| `connectors/<app>` | One crate per app (Sonarr, Radarr and Prowlarr share `servarr`): discover, auth, wire, health | core |
 | `monitor` | Scheduler, state cache, events | core |
 | `provision` | Discovery, migration, install, reconcile | core, store |
 | `update` | Catalog, self-update, app updates | core, store |

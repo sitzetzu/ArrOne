@@ -17,7 +17,7 @@
     busy = true;
     error = "";
     try {
-      checks = await invoke<Check[]>("sonarr_health");
+      checks = await invoke<Check[]>("health");
     } catch (e) {
       error = String(e);
     }
@@ -28,7 +28,7 @@
 </script>
 
 <section>
-  <h2>Sonarr</h2>
+  <h2>Health</h2>
   <button onclick={refresh} disabled={busy}>{busy ? "Checking…" : "Check again"}</button>
   <div aria-live="polite">
     {#if error}<p class="fail">{error}</p>{/if}
