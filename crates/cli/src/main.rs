@@ -1,5 +1,5 @@
 use arrone_core::Level;
-use std::{path::PathBuf, process::ExitCode};
+use std::process::ExitCode;
 
 const USAGE: &str = "usage: arrone-cli doctor [--json] [--config <sonarr config.xml>]";
 
@@ -10,7 +10,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let mut json = false;
-    let mut config = default_config();
+    let mut config = arrone_sonarr::default_config();
     while let Some(arg) = args.next() {
         match (arg.to_str(), arg.to_str() == Some("--config")) {
             (Some("--json"), _) => json = true,
@@ -53,12 +53,4 @@ fn main() -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
-}
-
-fn default_config() -> PathBuf {
-    std::env::var_os("ProgramData")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| "C:\\ProgramData".into())
-        .join("Sonarr")
-        .join("config.xml")
 }

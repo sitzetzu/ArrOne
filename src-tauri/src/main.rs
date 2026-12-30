@@ -1,0 +1,18 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use arrone_core::Check;
+
+/// Takes no arguments: the webview cannot choose which file is read.
+#[tauri::command]
+async fn sonarr_health() -> Result<Vec<Check>, String> {
+    tauri::async_runtime::spawn_blocking(|| arrone_sonarr::doctor(&arrone_sonarr::default_config()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![sonarr_health])
+        .run(tauri::generate_context!())
+        .expect("failed to start ArrOne");
+}
