@@ -28,16 +28,16 @@ fn run(input: &[u8], seal: bool) -> Result<Vec<u8>> {
         cbData: 0,
         pbData: std::ptr::null_mut(),
     };
-    let (none, flags) = (std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN);
+    let flags = CRYPTPROTECT_UI_FORBIDDEN;
     // SAFETY: `input` outlives the call and is not written to; unused parameters are null.
     let ok = unsafe {
         if seal {
             CryptProtectData(
                 &input,
-                none.cast(),
-                none.cast(),
-                none.cast(),
-                none.cast(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
                 flags,
                 &mut output,
             )
@@ -45,9 +45,9 @@ fn run(input: &[u8], seal: bool) -> Result<Vec<u8>> {
             CryptUnprotectData(
                 &input,
                 std::ptr::null_mut(),
-                none.cast(),
-                none.cast(),
-                none.cast(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
                 flags,
                 &mut output,
             )
