@@ -307,6 +307,7 @@ Reply with one unified diff and nothing else.
 - Devtools only in debug builds.
 
 **CI and testing**
+- Owner rule: every build that changes the app or CLI is tested in the sandbox, built with the full release profile (`lto`, `codegen-units = 1`), never a lighter one. CI uses that profile. A pull request is not ready to merge until this is done or its description says why not.
 - Claude works in Linux: the Windows CI runner is the build gate. Upload test logs and installer as artifacts.
 - CI runners cannot prove UAC, broker, DPAPI, services or the updater: test in the sandbox, and in the VM for reboot and standard-user cases (section 14).
 - Small pull requests; commit `Cargo.lock`; pin toolchain in `rust-toolchain.toml`.
