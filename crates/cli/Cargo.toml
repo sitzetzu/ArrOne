@@ -1,0 +1,11 @@
+[package]
+name = "arrone-cli"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+arrone-core.workspace = true
+arrone-sonarr = { path = "../connectors/sonarr" }
+serde_json.workspace = true
