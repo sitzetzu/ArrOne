@@ -1,0 +1,15 @@
+[package]
+name = "arrone-platform"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+arrone-core.workspace = true
+tracing.workspace = true
+tracing-appender = "0.2.6"
+tracing-subscriber = { version = "0.3.24", features = ["json", "env-filter"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

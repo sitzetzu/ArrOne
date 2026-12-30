@@ -70,3 +70,25 @@ impl Check {
         }
     }
 }
+
+pub type Result<T> = std::result::Result<T, String>;
+
+/// Encrypts data for the current user. Implemented by the platform.
+pub trait Cipher {
+    fn seal(&self, plain: &[u8]) -> Result<Vec<u8>>;
+    fn open(&self, sealed: &[u8]) -> Result<Vec<u8>>;
+}
+
+/// Holds opaque bytes by name. Implemented by the store.
+pub trait BlobStore {
+    fn put(&self, name: &str, blob: &[u8]) -> Result<()>;
+    fn get(&self, name: &str) -> Result<Option<Vec<u8>>>;
+    fn delete(&self, name: &str) -> Result<()>;
+}
+
+/// The only way other modules reach secrets.
+pub trait SecretStore {
+    fn set(&self, name: &str, secret: &Secret) -> Result<()>;
+    fn secret(&self, name: &str) -> Result<Option<Secret>>;
+    fn remove(&self, name: &str) -> Result<()>;
+}
