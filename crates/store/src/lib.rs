@@ -5,7 +5,11 @@ use rusqlite::{Connection, OptionalExtension};
 use std::{path::Path, time::Duration};
 
 /// Append only; never edit a released entry.
-const MIGRATIONS: &[&str] = &["CREATE TABLE secrets (name TEXT PRIMARY KEY, blob BLOB NOT NULL)"];
+const MIGRATIONS: &[&str] = &[
+    "CREATE TABLE secrets (name TEXT PRIMARY KEY, blob BLOB NOT NULL)",
+    "CREATE TABLE journal (id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT (datetime('now')),
+     action TEXT NOT NULL, state TEXT NOT NULL)",
+];
 
 pub struct Store(Connection);
 
@@ -34,6 +38,17 @@ impl Store {
             .map_err(text)?;
         tx.commit().map_err(text)?;
         Ok(Self(db))
+    }
+
+    /// Append only: what ArrOne set out to change in other apps, and how it ended.
+    pub fn journal(&self, action: &str, state: &str) -> Result<()> {
+        self.0
+            .execute(
+                "INSERT INTO journal (action, state) VALUES (?1, ?2)",
+                (action, state),
+            )
+            .map_err(text)?;
+        Ok(())
     }
 }
 
@@ -77,6 +92,12 @@ mod tests {
         let store = Store::open(&path).unwrap();
         store.put("a", b"1").unwrap();
         store.put("a", b"2").unwrap();
+        // A database from before the journal is upgraded without losing secrets.
+        store.0.execute_batch("DROP TABLE journal").unwrap();
+        store.0.pragma_update(None, "user_version", 1).unwrap();
+        drop(store);
+        let store = Store::open(&path).unwrap();
+        store.journal("link x", "running").unwrap();
         drop(store);
         let store = Store::open(&path).unwrap();
         assert_eq!(store.get("a").unwrap().unwrap(), b"2");
