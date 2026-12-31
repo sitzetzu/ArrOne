@@ -90,6 +90,48 @@ async fn qbittorrent_save(key: String, port: u16) -> Result<Check, String> {
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn backup(passphrase: String) -> Result<Vec<Check>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = arrone_platform::data_dir()?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?;
+        let apps = arrone_servarr::APPS
+            .iter()
+            .filter(|a| arrone_servarr::default_config(a).exists())
+            .map(|a| {
+                let zip = config(a).and_then(|c| arrone_servarr::backup(a, &c));
+                (a.id, zip)
+            });
+        arrone_backup::create(
+            &data.join("backups").join(now.as_secs().to_string()),
+            &Secret::new(passphrase),
+            &setup::vault()?,
+            &data.join("setup.json"),
+            apps,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The decrypted app zips go into `restored` inside the backup folder.
+#[tauri::command]
+async fn restore(folder: std::path::PathBuf, passphrase: String) -> Result<Vec<Check>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        arrone_backup::restore(
+            &folder,
+            &folder.join("restored"),
+            &Secret::new(passphrase),
+            &setup::vault()?,
+            &arrone_platform::data_dir()?.join("setup.json"),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Without `apply` this is a preview and nothing is written.
 #[tauri::command]
 async fn wire(apply: bool) -> Result<Vec<Check>, String> {
@@ -143,6 +185,8 @@ fn main() {
             read_elevated,
             wire,
             qbittorrent_save,
+            backup,
+            restore,
             setup::setup_load,
             setup::setup_check,
             setup::setup_save

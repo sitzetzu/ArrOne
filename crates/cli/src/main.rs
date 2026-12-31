@@ -4,11 +4,13 @@ use arrone_core::{Check, Level, QBittorrent, Secret};
 use std::{path::PathBuf, process::ExitCode};
 
 const USAGE: &str =
-    "usage: arrone-cli wire [--apply] [--elevate] [--json]\n       arrone-cli doctor [--json] [--elevate] [--app sonarr|radarr|prowlarr [--config <config.xml>]]";
+    "usage: arrone-cli backup <folder> | restore <folder> <out>   (passphrase in ARRONE_PASSPHRASE)\n       arrone-cli wire [--apply] [--elevate] [--json]\n       arrone-cli doctor [--json] [--elevate] [--app sonarr|radarr|prowlarr [--config <config.xml>]]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let wiring = match args.next().as_deref().and_then(|a| a.to_str()) {
+        Some("backup") => return backup(args, false),
+        Some("restore") => return backup(args, true),
         Some("doctor") => false,
         Some("wire") => true,
         _ => return usage(),
@@ -169,6 +171,61 @@ fn read_config(id: &str) -> Result<arrone_servarr::Config, String> {
 
 #[cfg(not(windows))]
 fn read_config(_: &str) -> Result<arrone_servarr::Config, String> {
+    Err("needs Windows".into())
+}
+
+fn backup(mut args: impl Iterator<Item = std::ffi::OsString>, restoring: bool) -> ExitCode {
+    let dir = args.next().map(PathBuf::from);
+    let out = restoring.then(|| args.next().map(PathBuf::from));
+    let (Some(dir), None) = (dir, args.next()) else {
+        return usage();
+    };
+    if matches!(out, Some(None)) {
+        return usage();
+    }
+    match run_backup(&dir, out.flatten()) {
+        Ok(checks) => {
+            for c in &checks {
+                let level = if c.level == Level::Fail {
+                    "FAIL"
+                } else {
+                    "OK  "
+                };
+                println!("{level}  {:<16} {}", c.id, c.detail);
+            }
+            ExitCode::from(u8::from(checks.iter().any(|c| c.level == Level::Fail)))
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `out` means restore.
+#[cfg(windows)]
+fn run_backup(dir: &std::path::Path, out: Option<PathBuf>) -> Result<Vec<Check>, String> {
+    let passphrase =
+        Secret::new(std::env::var("ARRONE_PASSPHRASE").map_err(|_| "set ARRONE_PASSPHRASE")?);
+    let data = arrone_platform::data_dir()?;
+    let store = arrone_store::Store::open(&data.join("arrone.db"))?;
+    let vault = arrone_vault::Vault::new(store, arrone_platform::Dpapi);
+    let setup = data.join("setup.json");
+    if let Some(out) = out {
+        return arrone_backup::restore(dir, &out, &passphrase, &vault, &setup);
+    }
+    let apps = arrone_servarr::APPS
+        .iter()
+        .filter(|a| arrone_servarr::default_config(a).exists())
+        .map(|a| {
+            let zip = arrone_servarr::load(a).and_then(|c| arrone_servarr::backup(a, &c));
+            (a.id, zip)
+        });
+    arrone_backup::create(dir, &passphrase, &vault, &setup, apps)
+}
+
+#[cfg(not(windows))]
+fn run_backup(_: &std::path::Path, _: Option<PathBuf>) -> Result<Vec<Check>, String> {
     Err("needs Windows".into())
 }
 
