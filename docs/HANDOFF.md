@@ -21,7 +21,6 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
-- Root folders (P3d): unit tests only.
 - Broker: UAC prompt and unelevated caller (the sandbox has `EnableLUA` 0; needs the VM).
 - Broker fixes in 7c25343 (missing-broker message, old error cleared): CI only.
 - The "(stale)" label (needs a poll that hangs for over 90 s).
@@ -29,6 +28,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 ## Sandbox notes
 - P3a and P3b passed with real Sonarr, Radarr and Prowlarr: preview, apply, second run unchanged, journal rows correct, no API keys in the data folder.
 - P3c passed with real qBittorrent 5.3.2, Sonarr and Radarr: CLI and Links page (save, preview, apply, second run unchanged), wrong key gives `QBITTORRENT_AUTH_401`, no key in the data folder. Radarr may warn it cannot see the qBittorrent download folder; wiring is not affected.
+- P3d passed with real Sonarr and Radarr (CLI and Links page): preview creates nothing, apply creates the folder and adds it, second run unchanged. Tested with folders on C:; another drive and a folder the service account cannot write are not tested.
 - Passed for build 3299dc5: button, broker reply, saved config used when the file is unreadable, key not in plaintext, junction refused.
 - Start long-running programs with `sandbox_launch`, not `Start-Process` inside `sandbox_exec`: the agent hung once that way.
 
