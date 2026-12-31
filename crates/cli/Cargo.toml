@@ -9,6 +9,7 @@ publish.workspace = true
 arrone-core.workspace = true
 arrone-broker-proto.workspace = true
 arrone-servarr.workspace = true
+arrone-qbittorrent.workspace = true
 arrone-store.workspace = true
 arrone-platform.workspace = true
 arrone-vault.workspace = true

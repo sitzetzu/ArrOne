@@ -1,85 +1,99 @@
-//! Links Prowlarr to the apps it feeds. Creates only what is missing and never
+//! Links the apps to each other. Creates only what is missing and never
 //! changes an existing entry, so running it again does nothing.
 
 use crate::{agent, unreadable, App, Config};
-use arrone_core::{Check, Level};
+use arrone_core::{Check, Level, QBittorrent};
 use serde_json::{json, Value};
 
-/// What Prowlarr can feed here.
+/// What Prowlarr can feed here, and what needs a download client.
 const TARGETS: [&str; 2] = ["sonarr", "radarr"];
 
-/// Without `apply` nothing is written; the result says what would change.
-fn link(prowlarr: &Config, target: &'static App, config: &Config, apply: bool) -> Check {
-    let id = target.ids.link;
-    match run(prowlarr, target, config, apply) {
-        Ok(Outcome::Exists(url)) => Check::ok(id, format!("already linked to {url}")),
-        Ok(Outcome::Created) => Check::ok(id, "linked"),
-        Ok(Outcome::Missing) => Check::problem(
-            id,
-            Level::Warn,
-            "PROWLARR_NOT_LINKED",
-            format!("would link Prowlarr to {}", config.base_url()),
-            "Apply the links (command line: wire --apply).",
-        ),
-        Err(e) => Check::problem(
-            id,
-            Level::Fail,
-            "PROWLARR_LINK_FAILED",
-            e,
-            "Check that both apps are healthy with doctor, then run wire again.",
-        ),
-    }
+type Record<'a> = dyn FnMut(&str, &str) -> Result<(), String> + 'a;
+
+/// One entry that should exist in an app's list.
+struct Entry<'a> {
+    /// The app that holds the list.
+    owner: &'a Config,
+    list: String,
+    implementation: &'a str,
+    name: &'a str,
+    fields: Vec<(&'static str, Value)>,
+    id: &'static str,
+    action: String,
+    would: String,
 }
 
-/// Links every installed target. `record` notes each write before and after it;
-/// if the note cannot be written first, nothing is changed.
+/// Without `apply` nothing is written. `record` notes each write before and
+/// after it; if the note cannot be written first, nothing is changed.
 pub fn wire(
     apply: bool,
+    client: Option<&QBittorrent>,
     installed: impl Fn(&App) -> bool,
     read: impl Fn(&App) -> Result<Config, String>,
     mut record: impl FnMut(&str, &str) -> Result<(), String>,
 ) -> Vec<Check> {
+    let mut out = Vec::new();
     let prowlarr = crate::app("prowlarr").expect("a known app");
-    let prowlarr = match read(prowlarr) {
-        Ok(config) => config,
-        Err(e) => return vec![unreadable(prowlarr, e)],
-    };
-    TARGETS
-        .iter()
-        .filter_map(|id| crate::app(id))
-        .filter(|target| installed(target))
-        .map(|target| {
-            let config = match read(target) {
-                Ok(config) => config,
-                Err(e) => return unreadable(target, e),
-            };
-            let found = link(&prowlarr, target, &config, false);
-            if !apply || found.code != Some("PROWLARR_NOT_LINKED") {
-                return found;
+    let prowlarr = installed(prowlarr)
+        .then(|| read(prowlarr).map_err(|e| out.push(unreadable(prowlarr, e))))
+        .and_then(Result::ok);
+    for target in TARGETS.iter().filter_map(|id| crate::app(id)) {
+        if !installed(target) {
+            continue;
+        }
+        let config = match read(target) {
+            Ok(config) => config,
+            Err(e) => {
+                out.push(unreadable(target, e));
+                continue;
             }
-            let action = format!("link prowlarr {}", target.id);
-            if let Err(e) = record(&action, "running") {
-                return Check::problem(
-                    target.ids.link,
-                    Level::Fail,
-                    "PROWLARR_LINK_FAILED",
-                    format!("nothing changed, the journal cannot be written: {e}"),
-                    "Check that %LOCALAPPDATA%\\ArrOne can be written, then run wire again.",
-                );
-            }
-            let done = link(&prowlarr, target, &config, true);
-            // "skipped": someone else linked it in the meantime, so it is not ours.
-            let state = match (done.level, done.detail.as_str()) {
-                (Level::Ok, "linked") => "committed",
-                (Level::Ok, _) => "skipped",
-                _ => "failed",
-            };
-            if let Err(e) = record(&action, state) {
-                tracing::error!(code = "JOURNAL", "{action} {state}: {e}");
-            }
-            done
-        })
-        .collect()
+        };
+        if let Some(q) = client {
+            out.push(step(
+                download_client(target, &config, q),
+                apply,
+                &mut record,
+            ));
+        }
+        if let Some(p) = &prowlarr {
+            out.push(step(application(p, target, &config), apply, &mut record));
+        }
+    }
+    out
+}
+
+fn application<'a>(prowlarr: &'a Config, target: &'static App, config: &Config) -> Entry<'a> {
+    Entry {
+        owner: prowlarr,
+        list: format!("{}/api/v1/applications", prowlarr.base_url()),
+        implementation: target.name,
+        name: target.name,
+        fields: vec![
+            ("prowlarrUrl", json!(prowlarr.base_url())),
+            ("baseUrl", json!(config.base_url())),
+            ("apiKey", json!(config.api_key.expose())),
+        ],
+        id: target.ids.link,
+        action: format!("link prowlarr {}", target.id),
+        would: format!("would link Prowlarr to {}", config.base_url()),
+    }
+}
+
+fn download_client<'a>(target: &'static App, config: &'a Config, q: &QBittorrent) -> Entry<'a> {
+    Entry {
+        owner: config,
+        list: format!("{}/api/v3/downloadclient", config.base_url()),
+        implementation: "QBittorrent",
+        name: "qBittorrent",
+        fields: vec![
+            ("host", json!("127.0.0.1")),
+            ("port", json!(q.port)),
+            ("apiKey", json!(q.api_key.expose())),
+        ],
+        id: target.ids.client,
+        action: format!("client {} qbittorrent", target.id),
+        would: format!("would add qBittorrent (port {}) to {}", q.port, target.name),
+    }
 }
 
 enum Outcome {
@@ -88,72 +102,124 @@ enum Outcome {
     Missing,
 }
 
-fn run(prowlarr: &Config, target: &App, config: &Config, apply: bool) -> Result<Outcome, String> {
-    let base = format!("{}/api/v1/applications", prowlarr.base_url());
-    if let Some(url) = existing(prowlarr, &base, target)? {
-        return Ok(Outcome::Exists(url));
+/// Previews, and if asked and needed, writes with a note before and after.
+fn step(entry: Entry, apply: bool, record: &mut Record) -> Check {
+    let failed = |e: String| {
+        Check::problem(
+            entry.id,
+            Level::Fail,
+            "LINK_FAILED",
+            e,
+            "Check that both apps are healthy with doctor, then try again.",
+        )
+    };
+    let mut result = reconcile(&entry, false);
+    if apply && matches!(result, Ok(Outcome::Missing)) {
+        if let Err(e) = record(&entry.action, "running") {
+            return failed(format!(
+                "nothing changed, the journal cannot be written: {e}"
+            ));
+        }
+        result = reconcile(&entry, true);
+        // "skipped": someone else added it in the meantime, so it is not ours.
+        let state = match result {
+            Ok(Outcome::Created) => "committed",
+            Ok(_) => "skipped",
+            Err(_) => "failed",
+        };
+        if let Err(e) = record(&entry.action, state) {
+            tracing::error!(code = "JOURNAL", "{} {state}: {e}", entry.action);
+        }
+    }
+    match result {
+        Ok(Outcome::Exists(at)) => Check::ok(entry.id, format!("already linked to {at}")),
+        Ok(Outcome::Created) => Check::ok(entry.id, "linked"),
+        Ok(Outcome::Missing) => Check::problem(
+            entry.id,
+            Level::Warn,
+            "NOT_LINKED",
+            entry.would.clone(),
+            "Apply the links (command line: wire --apply).",
+        ),
+        Err(e) => failed(e),
+    }
+}
+
+fn reconcile(entry: &Entry, apply: bool) -> Result<Outcome, String> {
+    if let Some(at) = existing(entry)? {
+        return Ok(Outcome::Exists(at));
     }
     if !apply {
         return Ok(Outcome::Missing);
     }
-    let body = body(
-        get(prowlarr, &format!("{base}/schema"))?,
-        prowlarr,
-        target,
-        config,
-    )?;
-    post(prowlarr, &format!("{base}/test"), &body)?;
-    post(prowlarr, &base, &body)?;
-    existing(prowlarr, &base, target)?.ok_or("Prowlarr did not keep the new entry")?;
+    let body = body(get(entry.owner, &format!("{}/schema", entry.list))?, entry)?;
+    post(entry.owner, &format!("{}/test", entry.list), &body)?;
+    post(entry.owner, &entry.list, &body)?;
+    existing(entry)?.ok_or("the app did not keep the new entry")?;
     Ok(Outcome::Created)
 }
 
-fn field<'a>(entry: &'a Value, name: &str) -> Option<&'a str> {
-    entry["fields"]
-        .as_array()?
-        .iter()
-        .find(|f| f["name"] == name)?["value"]
-        .as_str()
+fn field<'a>(entry: &'a Value, name: &str) -> Option<&'a Value> {
+    Some(
+        &entry["fields"]
+            .as_array()?
+            .iter()
+            .find(|f| f["name"] == name)?["value"],
+    )
 }
 
-/// The address of the entry Prowlarr already has for this kind of app.
-fn existing(prowlarr: &Config, base: &str, target: &App) -> Result<Option<String>, String> {
-    let list = get(prowlarr, base)?;
-    let list = list
-        .as_array()
-        .ok_or("the application list is not a list")?;
+/// The address of the entry of this kind that the list already has.
+fn existing(entry: &Entry) -> Result<Option<String>, String> {
+    let list = get(entry.owner, &entry.list)?;
+    let list = list.as_array().ok_or("the reply is not a list")?;
+    let text = |v: Option<&Value>| match v {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Number(n)) => Some(n.to_string()),
+        _ => None,
+    };
     Ok(list
         .iter()
-        .find(|a| a["implementation"] == target.name)
-        .map(|a| field(a, "baseUrl").unwrap_or("an unknown address").into()))
+        .find(|a| a["implementation"] == entry.implementation)
+        .map(|a| {
+            text(field(a, "baseUrl"))
+                .or_else(|| {
+                    let (host, port) = (text(field(a, "host"))?, text(field(a, "port"))?);
+                    Some(format!("{host}:{port}"))
+                })
+                .unwrap_or_else(|| "an unknown address".into())
+        }))
 }
 
-/// Prowlarr's own template with the name and three fields filled in.
-fn body(schema: Value, prowlarr: &Config, target: &App, config: &Config) -> Result<Value, String> {
+/// The app's own template with the name and our fields filled in.
+fn body(schema: Value, entry: &Entry) -> Result<Value, String> {
     let mut body = schema
         .as_array()
-        .and_then(|s| s.iter().find(|a| a["implementation"] == target.name))
-        .ok_or("Prowlarr has no template for this app")?
+        .and_then(|s| {
+            s.iter()
+                .find(|a| a["implementation"] == entry.implementation)
+        })
+        .ok_or("the app has no template for this")?
         .clone();
-    body["name"] = json!(target.name);
+    body["name"] = json!(entry.name);
+    // Download clients have this switch; applications do not.
+    if body.get("enable").is_some() {
+        body["enable"] = json!(true);
+    }
     let fields = body["fields"].as_array_mut().ok_or("bad template")?;
-    for (name, value) in [
-        ("prowlarrUrl", prowlarr.base_url()),
-        ("baseUrl", config.base_url()),
-        ("apiKey", config.api_key.expose().to_string()),
-    ] {
+    for (name, value) in &entry.fields {
         fields
             .iter_mut()
-            .find(|f| f["name"] == name)
-            .ok_or("bad template")?["value"] = json!(value);
+            .find(|f| f["name"] == *name)
+            .ok_or_else(|| format!("this version has no {name} setting; update the app"))?
+            ["value"] = value.clone();
     }
     Ok(body)
 }
 
-fn get(prowlarr: &Config, url: &str) -> Result<Value, String> {
+fn get(owner: &Config, url: &str) -> Result<Value, String> {
     agent()
         .get(url)
-        .header("X-Api-Key", prowlarr.api_key.expose())
+        .header("X-Api-Key", owner.api_key.expose())
         .call()
         .map_err(|e| e.to_string())?
         .body_mut()
@@ -161,14 +227,14 @@ fn get(prowlarr: &Config, url: &str) -> Result<Value, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Reports only Prowlarr's messages: a failed reply can echo the key that was sent.
-fn post(prowlarr: &Config, url: &str, body: &Value) -> Result<(), String> {
+/// Reports only the app's messages: a failed reply can echo a key that was sent.
+fn post(owner: &Config, url: &str, body: &Value) -> Result<(), String> {
     let mut reply = agent()
         .post(url)
         .config()
         .http_status_as_error(false)
         .build()
-        .header("X-Api-Key", prowlarr.api_key.expose())
+        .header("X-Api-Key", owner.api_key.expose())
         .send_json(body)
         .map_err(|e| e.to_string())?;
     if reply.status().is_success() {
@@ -209,19 +275,54 @@ mod tests {
     fn run(replies: Vec<(u16, &'static str)>, apply: bool) -> Check {
         let prowlarr = config(fake(replies), "p");
         let sonarr = app("sonarr").unwrap();
-        link(&prowlarr, sonarr, &config(8989, "sekret123"), apply)
+        let target = config(8989, "sekret123");
+        step(
+            application(&prowlarr, sonarr, &target),
+            apply,
+            &mut |_, _| Ok(()),
+        )
+    }
+
+    #[test]
+    fn adds_the_download_client_with_the_key() {
+        let empty = r#"[]"#;
+        let schema = r#"[{"implementation":"QBittorrent","enable":false,"fields":[
+            {"name":"host"},{"name":"port"},{"name":"apiKey"}]}]"#;
+        let added = r#"[{"implementation":"QBittorrent","fields":[
+            {"name":"host","value":"127.0.0.1"},{"name":"port","value":8080}]}]"#;
+        let port = fake(vec![
+            (200, empty),
+            (200, empty),
+            (200, schema),
+            (200, "{}"),
+            (201, "{}"),
+            (200, added),
+            (200, added),
+        ]);
+        let q = QBittorrent {
+            port: 8080,
+            api_key: Secret::new("qbt_x"),
+        };
+        let sonarr = app("sonarr").unwrap();
+        let owner = config(port, "k");
+        let mut note = |_: &str, _: &str| Ok(());
+        let created = step(download_client(sonarr, &owner, &q), true, &mut note);
+        assert_eq!(
+            (created.id, created.detail.as_str()),
+            ("sonarr.qbittorrent", "linked")
+        );
+        let again = step(download_client(sonarr, &owner, &q), true, &mut note);
+        assert_eq!(again.detail, "already linked to 127.0.0.1:8080");
     }
 
     #[test]
     fn creates_only_what_is_missing() {
-        assert_eq!(
-            run(vec![(200, "[]")], false).code,
-            Some("PROWLARR_NOT_LINKED")
-        );
+        assert_eq!(run(vec![(200, "[]")], false).code, Some("NOT_LINKED"));
         let exists = run(vec![(200, LINKED)], true);
         assert_eq!(exists.detail, "already linked to http://x:1");
         let created = run(
             vec![
+                (200, "[]"),
                 (200, "[]"),
                 (200, SCHEMA),
                 (200, "{}"),
@@ -239,8 +340,11 @@ mod tests {
     #[test]
     fn a_failed_test_writes_nothing_and_hides_the_key() {
         let reply = r#"[{"errorMessage":"Unable to connect","attemptedValue":"sekret123"}]"#;
-        let failed = run(vec![(200, "[]"), (200, SCHEMA), (400, reply)], true);
-        assert_eq!(failed.code, Some("PROWLARR_LINK_FAILED"));
+        let failed = run(
+            vec![(200, "[]"), (200, "[]"), (200, SCHEMA), (400, reply)],
+            true,
+        );
+        assert_eq!(failed.code, Some("LINK_FAILED"));
         assert!(failed.detail.contains("Unable to connect"));
         assert!(!format!("{failed:?}").contains("sekret123"));
     }
@@ -257,9 +361,9 @@ mod tests {
         ];
         let port = fake(replies);
         let read = move |a: &App| Ok(config(if a.id == "prowlarr" { port } else { 8989 }, "k"));
-        let only_sonarr = |a: &App| a.id == "sonarr";
+        let only_sonarr = |a: &App| a.id != "radarr";
         let mut notes = Vec::new();
-        let done = wire(true, only_sonarr, read, |action, state| {
+        let done = wire(true, None, only_sonarr, read, |action, state| {
             notes.push(format!("{action}: {state}"));
             Ok(())
         });
@@ -275,7 +379,13 @@ mod tests {
         // One reply only: any write after the failed note would fail differently.
         let port = fake(vec![(200, "[]")]);
         let read = move |a: &App| Ok(config(if a.id == "prowlarr" { port } else { 8989 }, "k"));
-        let refused = wire(true, only_sonarr, read, |_, _| Err("disk full".into()));
+        let refused = wire(
+            true,
+            None,
+            only_sonarr,
+            read,
+            |_, _| Err("disk full".into()),
+        );
         assert!(refused[0].detail.starts_with("nothing changed"));
     }
 }

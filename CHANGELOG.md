@@ -16,3 +16,5 @@ Only entries that affect later updates or fixes (rule: `docs/PLAN.md` section 12
 - `arrone-cli wire` links Prowlarr to Sonarr and Radarr: a dry run unless `--apply`. Existing entries are never changed.
 - Database schema 2 adds `journal` (links ArrOne created). Older versions refuse an upgraded `arrone.db`.
 - The app has a Links page: preview, then apply.
+- Sonarr and Radarr can get qBittorrent 5.2+ as download client; its API key is saved DPAPI-encrypted as `qbittorrent`.
+- Link codes are `NOT_LINKED` and `LINK_FAILED` (no app prefix).
