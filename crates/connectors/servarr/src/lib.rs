@@ -1,5 +1,8 @@
 //! Sonarr, Radarr and Prowlarr share one config format and API: read-only health checks.
 
+mod wire;
+pub use wire::{link, TARGETS};
+
 use arrone_broker_proto::Fields;
 use arrone_core::{Check, Level, Secret};
 use std::{
@@ -26,6 +29,7 @@ struct Ids {
     bind: &'static str,
     api: &'static str,
     health: &'static str,
+    link: &'static str,
 }
 
 #[derive(Debug)]
@@ -62,6 +66,7 @@ macro_rules! app {
                 bind: concat!($id, ".bind"),
                 api: concat!($id, ".api"),
                 health: concat!($id, ".health"),
+                link: concat!($id, ".link"),
             },
             codes: Codes {
                 not_found: concat!($code, "_NOT_FOUND"),
@@ -175,6 +180,25 @@ impl From<Fields> for Config {
     }
 }
 
+/// Never follows redirects or uses a proxy: the key stays on this machine.
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(10)))
+        .max_redirects(0)
+        .proxy(None)
+        .build()
+        .into()
+}
+
+/// The config from the default location.
+pub fn load(app: &App) -> Result<Config, String> {
+    let path = default_config(app);
+    std::fs::read_to_string(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|xml| Config::parse(app, &xml))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// The check for a config that could not be read.
 pub fn unreadable(app: &App, detail: String) -> Check {
     Check::problem(
@@ -249,12 +273,7 @@ pub fn check(app: &App, config: &Config) -> Vec<Check> {
         ));
     }
 
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(10)))
-        .max_redirects(0)
-        .proxy(None)
-        .build()
-        .into();
+    let agent = agent();
     let get = |path: &str| -> Result<serde_json::Value, ureq::Error> {
         agent
             .get(format!("{}{path}", config.base_url()))
@@ -332,18 +351,18 @@ pub fn check(app: &App, config: &Config) -> Vec<Check> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use std::io::{Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
 
-    fn fake(replies: Vec<(u16, &'static str)>) -> u16 {
+    pub(crate) fn fake(replies: Vec<(u16, &'static str)>) -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for (status, body) in replies {
                 let (mut stream, _) = listener.accept().unwrap();
-                let _ = stream.read(&mut [0; 4096]);
+                read_request(&mut stream);
                 let _ = write!(
                     stream,
                     "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -352,6 +371,19 @@ mod tests {
             }
         });
         port
+    }
+
+    fn read_request(stream: &mut std::net::TcpStream) {
+        let mut reader = BufReader::new(stream);
+        let mut length = 0;
+        let mut line = String::new();
+        while reader.read_line(&mut line).unwrap() > 2 {
+            if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = n.trim().parse().unwrap();
+            }
+            line.clear();
+        }
+        reader.read_exact(&mut vec![0; length]).unwrap();
     }
 
     fn sonarr() -> &'static App {
