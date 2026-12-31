@@ -50,15 +50,36 @@ Modules can be disabled. Optional later: request app (Seerr or Ombi), Recyclarr.
 |---|---|---|
 | Sonarr, Radarr, Prowlarr | Generate 32-hex key; write `config.xml` before first start (P0 verify) | Read `<ApiKey>` from `config.xml` |
 | Bazarr | Read generated key from its config | Same |
-| qBittorrent | Set random password; use API key on 5.2+ (P0: creation method) | Ask for API key (5.2+) or password |
-| Jellyfin | Startup API: create admin, then a dedicated ArrOne key | Admin signs in once; create dedicated key |
-| Cleanuparr | P0: verify its API and auth | Same |
+| qBittorrent | Seed username and password hash before first start, then create an API key | Ask for API key (5.2+) or password |
+| Jellyfin | Startup API: create admin, then a dedicated ArrOne key (P0 results below) | Admin signs in once; create dedicated key |
+| Cleanuparr | Setup API: create account, then read its API key | Admin signs in once; read the API key |
 
 - Servarr also accepts `<APP>__AUTH__APIKEY`. On Windows prefer `config.xml`: machine-wide variables are visible to other processes and override the file.
 - Never rotate an adopted key by default; other tools may use it.
 - A fresh Sonarr has no login, and Sonarr and Prowlarr listen on `0.0.0.0` (seen on 4.0.20 and 3.2.1). Provisioning must set login and bind address before the step counts as done.
 - Keep authentication enabled, including on the LAN. Set app logins through `/api/v3/config/host` (Prowlarr: `/api/v1/`), then restart (verified on Sonarr).
 - Protected config files are read through a typed broker operation.
+
+### P0 results (Windows Sandbox, 2026-12-31)
+
+**qBittorrent 5.3.2**
+- The Web UI is off by default. With no credentials it does not start, and no temporary password appears in the log.
+- Settings are in `qBittorrent.ini` under `[WebUI]`: `Enabled`, `Address`, `Port`, `Username`, `Password_PBKDF2="@ByteArray(<salt>:<hash>)"` (base64; PBKDF2-HMAC-SHA512, 100000 rounds, 16-byte salt, 64-byte hash). Write them while qBittorrent is stopped.
+- `POST /api/v2/auth/login` returns 204.
+- `POST /api/v2/app/rotateAPIKey` returns `{"apiKey":"qbt_..."}`; send it as `Authorization: Bearer`. It is stored in plain text in the ini. It replaces any earlier key: never call it on an adopted install.
+
+**Jellyfin 12.4.0**
+- Wait for `Startup complete`: `/System/Info/Public` answers before the other routes do.
+- `POST /Startup/Configuration`, `GET /Startup/User`, `POST /Startup/User {Name,Password}`, `POST /Startup/Complete`.
+- `POST /Users/AuthenticateByName {Username,Pw}` with a `MediaBrowser Client=...` header, then `POST /Auth/Keys?app=ArrOne` and `GET /Auth/Keys`. Send keys as `Authorization: MediaBrowser Token="..."`.
+- Listens on `0.0.0.0:8096` by default.
+
+**Cleanuparr 2.10.5**
+- The installer creates a `LocalSystem` service, listening on all addresses, port 11011. `/health` needs no login.
+- `POST /api/auth/setup/account {username,password}`, `POST /api/auth/setup/complete`.
+- `POST /api/auth/login` returns `tokens.accessToken` (two-factor off).
+- `GET /api/account/api-key` with the bearer token returns `apiKey`. `X-Api-Key` then works on `/api/account` and `/api/configuration/general`.
+- Until setup is complete, anyone who can reach the port can create the account: finish setup right after install.
 
 ### Wire (idempotent reconcile)
 Order: qBittorrent → Sonarr/Radarr (download client, root folder) → Prowlarr (applications) → Bazarr → Cleanuparr → Jellyfin libraries.
