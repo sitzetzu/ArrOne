@@ -28,6 +28,23 @@ pub struct Answers {
     pub quality: String,
 }
 
+impl Answers {
+    /// The root folder chosen for this app.
+    pub fn root_for(&self, app: &str) -> Option<String> {
+        let path = match app {
+            "sonarr" => &self.tv_root,
+            "radarr" => &self.movie_root,
+            _ => return None,
+        };
+        Some(path.trim().to_string()).filter(|p| !p.is_empty())
+    }
+}
+
+/// `None` until setup was saved: the defaults are not the user's choice.
+pub fn saved(path: &Path) -> Result<Option<Answers>> {
+    path.is_file().then(|| load(path)).transpose()
+}
+
 impl Default for Answers {
     fn default() -> Self {
         Self {

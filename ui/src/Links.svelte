@@ -47,7 +47,7 @@
 
 <section>
   <h2>Links</h2>
-  <p>Connects Prowlarr and qBittorrent to Sonarr and Radarr. Existing entries are never changed.</p>
+  <p>Connects Prowlarr and qBittorrent to Sonarr and Radarr. Also adds the root folders saved in Setup. Existing entries are never changed.</p>
   <form onsubmit={save}>
     <fieldset disabled={busy}>
       <legend>qBittorrent (5.2 or newer)</legend>
