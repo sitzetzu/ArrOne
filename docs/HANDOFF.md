@@ -14,6 +14,11 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Next: P2c (minimal broker).
 - Waiting on owner: merge the stacked pull requests; updater signing key for P1c.
 
+## Sandbox test of PR #8 (2026-12-31, stopped part way)
+- Done: installer, Sonarr/Radarr/Prowlarr installed, app window shows "Check again".
+- Found: `arrone-cli.exe` needs `VCRUNTIME140.dll` (fixed by static CRT; retest with the new artifact).
+- Sonarr's installer with `/VERYSILENT` created no `Sonarr` service.
+
 ## Not yet tested in the sandbox
 - Only the P1b installer was run there (window showed live Sonarr checks).
 - Untested: saving the setup wizard (DPAPI and database in the real app), Radarr and Prowlarr in the window, the monitor (30 s re-check, stale label), any fully optimized build.

@@ -21,6 +21,9 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --locked -p arrone-cli
+      - name: Check the CLI needs no Visual C++ runtime
+        shell: pwsh
+        run: if (Select-String target\release\arrone-cli.exe -Pattern 'VCRUNTIME140' -Quiet) { throw 'arrone-cli needs VCRUNTIME140.dll' }
       - name: Build installer
         run: ui\node_modules\.bin\tauri build
         shell: pwsh
