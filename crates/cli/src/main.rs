@@ -1,8 +1,8 @@
-use arrone_core::Level;
+use arrone_core::{Check, Level};
 use std::{path::PathBuf, process::ExitCode};
 
 const USAGE: &str =
-    "usage: arrone-cli doctor [--json] [--app sonarr|radarr|prowlarr [--config <config.xml>]]";
+    "usage: arrone-cli doctor [--json] [--elevate] [--app sonarr|radarr|prowlarr [--config <config.xml>]]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -12,9 +12,11 @@ fn main() -> ExitCode {
     let mut json = false;
     let mut only = None;
     let mut config = None;
+    let mut elevate = false;
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--json") => json = true,
+            Some("--elevate") => elevate = true,
             Some("--app") => {
                 only = args
                     .next()
@@ -31,7 +33,7 @@ fn main() -> ExitCode {
         }
     }
     // A config file belongs to one app.
-    if config.is_some() && only.is_none() {
+    if config.is_some() && (only.is_none() || elevate) {
         return usage();
     }
 
@@ -42,7 +44,13 @@ fn main() -> ExitCode {
     let checks: Vec<_> = arrone_servarr::APPS
         .iter()
         .filter(|a| only.is_none_or(|o| o.id == a.id))
-        .flat_map(|a| arrone_servarr::doctor(a, config.as_deref()))
+        .flat_map(|a| {
+            if elevate {
+                elevated(a)
+            } else {
+                arrone_servarr::doctor(a, config.as_deref())
+            }
+        })
         .collect();
     if json {
         println!(
@@ -68,6 +76,26 @@ fn main() -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// Reads the config through the broker; Windows asks for administrator rights.
+fn elevated(app: &arrone_servarr::App) -> Vec<Check> {
+    match read_config(app.id) {
+        Ok(config) => arrone_servarr::check(app, &config),
+        Err(e) => vec![arrone_servarr::unreadable(app, e)],
+    }
+}
+
+#[cfg(windows)]
+fn read_config(id: &str) -> Result<arrone_servarr::Config, String> {
+    let app = arrone_broker_proto::AppId::parse(id).ok_or("unknown app")?;
+    let reply = arrone_platform::ask_broker(&arrone_broker_proto::request(app))?;
+    Ok(arrone_broker_proto::parse_response(&reply)?.into())
+}
+
+#[cfg(not(windows))]
+fn read_config(_: &str) -> Result<arrone_servarr::Config, String> {
+    Err("needs Windows".into())
 }
 
 fn usage() -> ExitCode {

@@ -11,3 +11,5 @@ Only entries that affect later updates or fixes (rule: `docs/PLAN.md` section 12
 - Setup wizard saves answers to `%LOCALAPPDATA%\ArrOne\setup.json` and the password, DPAPI-encrypted, to `arrone.db`. It installs nothing yet.
 - The desktop app re-checks every 30 s and logs a check only when it changes.
 - Fixed: `arrone-cli` did not start on Windows without the Visual C++ runtime (exit `0xC0000135`).
+- New `arrone-broker.exe` (installed beside the app) reads a protected `config.xml` after a UAC prompt. The fields are saved DPAPI-encrypted in `arrone.db` as `config.<app>`.
+- `arrone-cli doctor --elevate` reads through the broker; the broker must be in the same folder.

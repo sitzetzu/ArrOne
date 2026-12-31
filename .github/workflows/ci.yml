@@ -20,12 +20,12 @@ jobs:
       - run: npm --prefix ui run build
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      - run: cargo build --release --locked -p arrone-cli
-      - name: Check the CLI needs no Visual C++ runtime
+      - run: cargo build --release --locked -p arrone-cli -p arrone-broker
+      - name: Check no program needs the Visual C++ runtime
         shell: pwsh
-        run: if (Select-String target\release\arrone-cli.exe -Pattern 'VCRUNTIME140' -Quiet) { throw 'arrone-cli needs VCRUNTIME140.dll' }
+        run: if (Select-String target\release\arrone-cli.exe, target\release\arrone-broker.exe -Pattern 'VCRUNTIME140' -Quiet) { throw 'VCRUNTIME140.dll is needed' }
       - name: Build installer
-        run: ui\node_modules\.bin\tauri build
+        run: ui\node_modules\.bin\tauri build --config src-tauri/tauri.bundle.json
         shell: pwsh
       - name: Smoke test the installed app
         shell: pwsh
@@ -33,6 +33,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $setup = Get-Item target\release\bundle\nsis\*-setup.exe
           Start-Process $setup -ArgumentList '/S' -Wait
+          if (-not (Test-Path "$env:ProgramFiles\ArrOne\arrone-broker.exe")) { throw 'broker not installed' }
           $app = Start-Process "$env:ProgramFiles\ArrOne\arrone.exe" -PassThru
           Start-Sleep 15
           $app.Refresh()
@@ -70,6 +71,13 @@ jobs:
             if ($code -ne 0) { throw "$name doctor exit $code" }
             $checks = $out | ConvertFrom-Json
             if (-not ($checks | Where-Object { $_.id -eq "$id.health" })) { throw "$name not fully checked" }
+            # The broker reads only ProgramData, so put the config where the service would.
+            New-Item -ItemType Directory -Force "$env:ProgramData\$name" | Out-Null
+            Copy-Item "$data\config.xml" "$env:ProgramData\$name\config.xml"
+            $out = .\target\release\arrone-cli.exe doctor --json --elevate --app $id
+            $out
+            $checks = $out | ConvertFrom-Json
+            if (-not ($checks | Where-Object { $_.id -eq "$id.health" })) { throw "$name broker read failed" }
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

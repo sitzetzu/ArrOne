@@ -1,5 +1,6 @@
 //! Sonarr, Radarr and Prowlarr share one config format and API: read-only health checks.
 
+use arrone_broker_proto::Fields;
 use arrone_core::{Check, Level, Secret};
 use std::{
     path::{Path, PathBuf},
@@ -150,6 +151,41 @@ impl Config {
     }
 }
 
+impl From<Config> for Fields {
+    fn from(c: Config) -> Self {
+        Self {
+            api_key: c.api_key.expose().to_string(),
+            port: c.port,
+            bind: c.bind,
+            url_base: c.url_base,
+            auth_method: c.auth_method,
+        }
+    }
+}
+
+impl From<Fields> for Config {
+    fn from(f: Fields) -> Self {
+        Self {
+            api_key: Secret::new(f.api_key),
+            port: f.port,
+            bind: f.bind,
+            url_base: f.url_base,
+            auth_method: f.auth_method,
+        }
+    }
+}
+
+/// The check for a config that could not be read.
+pub fn unreadable(app: &App, detail: String) -> Check {
+    Check::problem(
+        app.ids.config,
+        Level::Fail,
+        app.codes.unreadable,
+        detail,
+        "Read it with administrator rights, or pass --app and --config.",
+    )
+}
+
 /// Where the app's Windows service keeps its config.
 pub fn default_config(app: &App) -> PathBuf {
     std::env::var_os("ProgramData")
@@ -177,14 +213,7 @@ pub fn inspect(app: &App, named: Option<&Path>) -> Vec<Check> {
     let problem = |level, code, detail: String, next| {
         vec![Check::problem(app.ids.config, level, code, detail, next)]
     };
-    let unreadable = |e: String| {
-        problem(
-            Level::Fail,
-            app.codes.unreadable,
-            format!("{}: {e}", path.display()),
-            "Pass --app and --config with the path to config.xml, or run as a user who can read it.",
-        )
-    };
+    let unreadable = |e: String| vec![unreadable(app, format!("{}: {e}", path.display()))];
     match std::fs::read_to_string(&path) {
         Ok(xml) => Config::parse(app, &xml).map_or_else(unreadable, |c| check(app, &c)),
         // Not every PC has every app, so a missing default file is not a failure.

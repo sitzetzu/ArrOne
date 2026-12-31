@@ -21,10 +21,23 @@
       const snapshot = await invoke<Snapshot>("health", { refresh });
       checks = snapshot.checks;
       age = snapshot.age_secs;
-      error = "";
+      if (refresh) error = "";
     } catch (e) {
       error = String(e);
     }
+  }
+
+  const needsAdmin = (code?: string) => /_(CONFIG_UNREADABLE|AUTH_401)$/.test(code ?? "");
+
+  async function readElevated(app: string) {
+    busy = true;
+    try {
+      await invoke("read_elevated", { app });
+      await load(false);
+    } catch (e) {
+      error = String(e);
+    }
+    busy = false;
   }
 
   async function refresh() {
@@ -60,6 +73,11 @@
           {c.id}: {c.detail}
           {#if c.code}<code>{c.code}</code>{/if}
           {#if c.next}<p>{c.next}</p>{/if}
+          {#if needsAdmin(c.code)}
+            <button onclick={() => readElevated(c.id.split(".")[0])} disabled={busy}>
+              Read {c.id.split(".")[0]} config as administrator
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>

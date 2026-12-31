@@ -5,6 +5,11 @@ mod dpapi;
 #[cfg(windows)]
 pub use dpapi::Dpapi;
 
+#[cfg(windows)]
+mod broker;
+#[cfg(windows)]
+pub use broker::{ask_broker, program_data, serve_one};
+
 mod logging;
 mod paths;
 pub use logging::init_logging;

@@ -12,19 +12,19 @@ pub struct Saved {
 }
 
 #[cfg(windows)]
-fn vault() -> Result<impl SecretStore, String> {
+pub(crate) fn vault() -> Result<impl SecretStore, String> {
     let db = arrone_platform::data_dir()?.join("arrone.db");
     let store = arrone_store::Store::open(&db)?;
     Ok(arrone_vault::Vault::new(store, arrone_platform::Dpapi))
 }
 
 #[cfg(not(windows))]
-fn vault() -> Result<arrone_vault::Vault<arrone_store::Store, NoCipher>, String> {
+pub(crate) fn vault() -> Result<arrone_vault::Vault<arrone_store::Store, NoCipher>, String> {
     Err("saving passwords needs Windows".into())
 }
 
 #[cfg(not(windows))]
-struct NoCipher;
+pub(crate) struct NoCipher;
 
 #[cfg(not(windows))]
 impl arrone_core::Cipher for NoCipher {
