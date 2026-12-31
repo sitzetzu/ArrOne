@@ -14,14 +14,14 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Next: P2c (minimal broker).
 - Waiting on owner: merge the stacked pull requests; updater signing key for P1c.
 
-## Sandbox test of PR #8 (2026-12-31, stopped part way)
-- Done: installer, Sonarr/Radarr/Prowlarr installed, app window shows "Check again".
-- Found: `arrone-cli.exe` needs `VCRUNTIME140.dll` (fixed by static CRT; retest with the new artifact).
-- Sonarr's installer with `/VERYSILENT` created no `Sonarr` service.
+## Sandbox test of PR #8 (2026-12-31, build 7a8619e, passed)
+- Clean Windows: CLI runs without the Visual C++ runtime; installer and window work; no app errors.
+- Real Sonarr, Radarr, Prowlarr shown. Stopping Radarr appeared as `RADARR_DOWN` with no click and added one log line.
+- Setup wizard saves and reloads; the password is not in plaintext under `%LOCALAPPDATA%\ArrOne`.
+- Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
-## Not yet tested in the sandbox
-- Only the P1b installer was run there (window showed live Sonarr checks).
-- Untested: saving the setup wizard (DPAPI and database in the real app), Radarr and Prowlarr in the window, the monitor (30 s re-check, stale label), any fully optimized build.
+## Not yet tested
+- The "(stale)" label (needs a poll that hangs for over 90 s).
 
 ## Owner rules
 - Terse replies (`/caveman`), smallest complete change (`/ponytail`).
