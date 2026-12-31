@@ -128,6 +128,10 @@ fn create_pipe(path: &str) -> Result<File, String> {
 /// Blocks while the UAC prompt is open.
 pub fn ask_broker(request: &[u8]) -> Result<Vec<u8>, String> {
     let broker = own_folder()?.join(BROKER);
+    // Windows would report a missing file as if the user had declined the prompt.
+    if !broker.is_file() {
+        return Err(format!("{} is missing", broker.display()));
+    }
     let nanos = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos());
     let name = format!("arrone-{}-{nanos}", std::process::id());
     let path = format!(r"\\.\pipe\{name}");

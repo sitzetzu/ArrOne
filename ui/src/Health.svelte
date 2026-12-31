@@ -31,6 +31,7 @@
 
   async function readElevated(app: string) {
     busy = true;
+    error = "";
     try {
       await invoke("read_elevated", { app });
       await load(false);

@@ -84,5 +84,6 @@ jobs:
           name: arrone-windows-x64
           path: |
             target/release/arrone-cli.exe
+            target/release/arrone-broker.exe
             target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
