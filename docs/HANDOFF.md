@@ -9,9 +9,9 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 
 ## State
 - Nothing is merged; `main` holds only README, LICENSE and `.gitignore`.
-- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor (#8), then the P2c broker (#9), then the P0 spike results (#10), then P3a.
-- Newest branch: `task/p3a-prowlarr-link`. Branch the next task from it.
-- Next: P3b (journal and preview in the app).
+- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor (#8), then the P2c broker (#9), then the P0 spike results (#10), then P3a (#11), then P3b.
+- Newest branch: `task/p3b-journal`. Branch the next task from it.
+- Next: P3c (qBittorrent connector and download client).
 - Waiting on owner: merge the stacked pull requests; updater signing key for P1c.
 
 ## Sandbox test of PR #8 (2026-12-31, build 7a8619e, passed)
@@ -21,12 +21,12 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
-- `arrone-cli wire` (P3a): CI runs it against the real apps; not yet in the sandbox.
 - Broker: UAC prompt and unelevated caller (the sandbox has `EnableLUA` 0; needs the VM).
 - Broker fixes in 7c25343 (missing-broker message, old error cleared): CI only.
 - The "(stale)" label (needs a poll that hangs for over 90 s).
 
 ## Sandbox notes
+- P3a and P3b passed with real Sonarr, Radarr and Prowlarr: preview, apply, second run unchanged, journal rows correct, no API keys in the data folder.
 - Passed for build 3299dc5: button, broker reply, saved config used when the file is unreadable, key not in plaintext, junction refused.
 - Start long-running programs with `sandbox_launch`, not `Start-Process` inside `sandbox_exec`: the agent hung once that way.
 

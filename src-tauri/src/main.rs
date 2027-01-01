@@ -60,6 +60,29 @@ fn fetch(_: AppId) -> Result<(), String> {
     Err("needs Windows".into())
 }
 
+/// Uses the saved config when the file cannot be read.
+fn config(app: &arrone_servarr::App) -> Result<arrone_servarr::Config, String> {
+    arrone_servarr::load(app).or_else(|e| cached(app.id).ok_or(e))
+}
+
+/// Without `apply` this is a preview and nothing is written.
+#[tauri::command]
+async fn wire(apply: bool) -> Result<Vec<Check>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        arrone_servarr::wire(
+            apply,
+            |app| arrone_servarr::default_config(app).exists(),
+            config,
+            |action, state| {
+                let db = arrone_platform::data_dir()?.join("arrone.db");
+                arrone_store::Store::open(&db)?.journal(action, state)
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Shows a UAC prompt, so only a click may call this; the monitor never does.
 #[tauri::command]
 async fn read_elevated(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<(), String> {
@@ -84,6 +107,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             health,
             read_elevated,
+            wire,
             setup::setup_load,
             setup::setup_check,
             setup::setup_save

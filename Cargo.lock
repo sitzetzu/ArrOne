@@ -88,6 +88,7 @@ dependencies = [
  "arrone-core",
  "arrone-platform",
  "arrone-servarr",
+ "arrone-store",
  "arrone-vault",
  "serde_json",
 ]

@@ -91,27 +91,21 @@ fn main() -> ExitCode {
 
 /// Links Prowlarr to each app that is installed.
 fn wire(apply: bool, elevate: bool) -> Vec<Check> {
-    let read = |app: &arrone_servarr::App| {
-        if elevate {
-            read_config(app.id)
-        } else {
-            arrone_servarr::load(app)
-        }
-    };
-    let app = |id| arrone_servarr::app(id).expect("a known app");
-    let prowlarr = match read(app("prowlarr")) {
-        Ok(config) => config,
-        Err(e) => return vec![arrone_servarr::unreadable(app("prowlarr"), e)],
-    };
-    arrone_servarr::TARGETS
-        .map(app)
-        .into_iter()
-        .filter(|a| arrone_servarr::default_config(a).exists())
-        .map(|a| match read(a) {
-            Ok(config) => arrone_servarr::link(&prowlarr, a, &config, apply),
-            Err(e) => arrone_servarr::unreadable(a, e),
-        })
-        .collect()
+    arrone_servarr::wire(
+        apply,
+        |app| arrone_servarr::default_config(app).exists(),
+        |app| {
+            if elevate {
+                read_config(app.id)
+            } else {
+                arrone_servarr::load(app)
+            }
+        },
+        |action, state| {
+            let db = arrone_platform::data_dir()?.join("arrone.db");
+            arrone_store::Store::open(&db)?.journal(action, state)
+        },
+    )
 }
 
 /// Reads the config through the broker; Windows asks for administrator rights.

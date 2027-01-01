@@ -1,8 +1,9 @@
 <script lang="ts">
   import Health from "./Health.svelte";
+  import Links from "./Links.svelte";
   import Setup from "./Setup.svelte";
 
-  const pages = { health: "Health", setup: "Setup" } as const;
+  const pages = { health: "Health", links: "Links", setup: "Setup" } as const;
   let page = $state<keyof typeof pages>("health");
 </script>
 
@@ -15,7 +16,7 @@
   {/each}
 </nav>
 <main>
-  {#if page === "health"}<Health />{:else}<Setup />{/if}
+  {#if page === "health"}<Health />{:else if page === "links"}<Links />{:else}<Setup />{/if}
 </main>
 
 <style>
@@ -32,5 +33,23 @@
   [aria-current] {
     font-weight: 700;
     text-decoration: underline;
+  }
+  :global(.checks) {
+    padding: 0;
+    list-style: none;
+  }
+  :global(.checks li) {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #8884;
+    overflow-wrap: anywhere;
+  }
+  :global(.ok) {
+    color: light-dark(#176b2c, #6fd388);
+  }
+  :global(.warn) {
+    color: light-dark(#8a5300, #f0b35a);
+  }
+  :global(.fail) {
+    color: light-dark(#b00020, #ff8a95);
   }
 </style>

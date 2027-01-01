@@ -1,15 +1,15 @@
 //! Links Prowlarr to the apps it feeds. Creates only what is missing and never
 //! changes an existing entry, so running it again does nothing.
 
-use crate::{agent, App, Config};
+use crate::{agent, unreadable, App, Config};
 use arrone_core::{Check, Level};
 use serde_json::{json, Value};
 
 /// What Prowlarr can feed here.
-pub const TARGETS: [&str; 2] = ["sonarr", "radarr"];
+const TARGETS: [&str; 2] = ["sonarr", "radarr"];
 
 /// Without `apply` nothing is written; the result says what would change.
-pub fn link(prowlarr: &Config, target: &'static App, config: &Config, apply: bool) -> Check {
+fn link(prowlarr: &Config, target: &'static App, config: &Config, apply: bool) -> Check {
     let id = target.ids.link;
     match run(prowlarr, target, config, apply) {
         Ok(Outcome::Exists(url)) => Check::ok(id, format!("already linked to {url}")),
@@ -19,7 +19,7 @@ pub fn link(prowlarr: &Config, target: &'static App, config: &Config, apply: boo
             Level::Warn,
             "PROWLARR_NOT_LINKED",
             format!("would link Prowlarr to {}", config.base_url()),
-            "Run wire again with --apply.",
+            "Apply the links (command line: wire --apply).",
         ),
         Err(e) => Check::problem(
             id,
@@ -29,6 +29,57 @@ pub fn link(prowlarr: &Config, target: &'static App, config: &Config, apply: boo
             "Check that both apps are healthy with doctor, then run wire again.",
         ),
     }
+}
+
+/// Links every installed target. `record` notes each write before and after it;
+/// if the note cannot be written first, nothing is changed.
+pub fn wire(
+    apply: bool,
+    installed: impl Fn(&App) -> bool,
+    read: impl Fn(&App) -> Result<Config, String>,
+    mut record: impl FnMut(&str, &str) -> Result<(), String>,
+) -> Vec<Check> {
+    let prowlarr = crate::app("prowlarr").expect("a known app");
+    let prowlarr = match read(prowlarr) {
+        Ok(config) => config,
+        Err(e) => return vec![unreadable(prowlarr, e)],
+    };
+    TARGETS
+        .iter()
+        .filter_map(|id| crate::app(id))
+        .filter(|target| installed(target))
+        .map(|target| {
+            let config = match read(target) {
+                Ok(config) => config,
+                Err(e) => return unreadable(target, e),
+            };
+            let found = link(&prowlarr, target, &config, false);
+            if !apply || found.code != Some("PROWLARR_NOT_LINKED") {
+                return found;
+            }
+            let action = format!("link prowlarr {}", target.id);
+            if let Err(e) = record(&action, "running") {
+                return Check::problem(
+                    target.ids.link,
+                    Level::Fail,
+                    "PROWLARR_LINK_FAILED",
+                    format!("nothing changed, the journal cannot be written: {e}"),
+                    "Check that %LOCALAPPDATA%\\ArrOne can be written, then run wire again.",
+                );
+            }
+            let done = link(&prowlarr, target, &config, true);
+            // "skipped": someone else linked it in the meantime, so it is not ours.
+            let state = match (done.level, done.detail.as_str()) {
+                (Level::Ok, "linked") => "committed",
+                (Level::Ok, _) => "skipped",
+                _ => "failed",
+            };
+            if let Err(e) = record(&action, state) {
+                tracing::error!(code = "JOURNAL", "{action} {state}: {e}");
+            }
+            done
+        })
+        .collect()
 }
 
 enum Outcome {
@@ -192,5 +243,39 @@ mod tests {
         assert_eq!(failed.code, Some("PROWLARR_LINK_FAILED"));
         assert!(failed.detail.contains("Unable to connect"));
         assert!(!format!("{failed:?}").contains("sekret123"));
+    }
+
+    #[test]
+    fn journals_each_write_and_writes_nothing_without_a_journal() {
+        let replies = vec![
+            (200, "[]"),
+            (200, "[]"),
+            (200, SCHEMA),
+            (200, "{}"),
+            (201, "{}"),
+            (200, LINKED),
+        ];
+        let port = fake(replies);
+        let read = move |a: &App| Ok(config(if a.id == "prowlarr" { port } else { 8989 }, "k"));
+        let only_sonarr = |a: &App| a.id == "sonarr";
+        let mut notes = Vec::new();
+        let done = wire(true, only_sonarr, read, |action, state| {
+            notes.push(format!("{action}: {state}"));
+            Ok(())
+        });
+        assert_eq!(done[0].detail, "linked");
+        assert_eq!(
+            notes,
+            [
+                "link prowlarr sonarr: running",
+                "link prowlarr sonarr: committed"
+            ]
+        );
+
+        // One reply only: any write after the failed note would fail differently.
+        let port = fake(vec![(200, "[]")]);
+        let read = move |a: &App| Ok(config(if a.id == "prowlarr" { port } else { 8989 }, "k"));
+        let refused = wire(true, only_sonarr, read, |_, _| Err("disk full".into()));
+        assert!(refused[0].detail.starts_with("nothing changed"));
     }
 }

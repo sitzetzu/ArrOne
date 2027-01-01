@@ -67,7 +67,7 @@
   </p>
   <div aria-live="polite">
     {#if error}<p class="fail">{error}</p>{/if}
-    <ul>
+    <ul class="checks">
       {#each checks as c, i (i)}
         <li>
           <strong class={c.level}>{c.level.toUpperCase()}</strong>
@@ -84,24 +84,3 @@
     </ul>
   </div>
 </section>
-
-<style>
-  ul {
-    padding: 0;
-    list-style: none;
-  }
-  li {
-    padding: 0.5rem 0;
-    border-bottom: 1px solid #8884;
-    overflow-wrap: anywhere;
-  }
-  .ok {
-    color: light-dark(#176b2c, #6fd388);
-  }
-  .warn {
-    color: light-dark(#8a5300, #f0b35a);
-  }
-  .fail {
-    color: light-dark(#b00020, #ff8a95);
-  }
-</style>
