@@ -49,6 +49,7 @@ name = "arrone"
 version = "0.1.0"
 dependencies = [
  "arrone-core",
+ "arrone-monitor",
  "arrone-platform",
  "arrone-provision",
  "arrone-servarr",
@@ -75,6 +76,15 @@ name = "arrone-core"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "arrone-monitor"
+version = "0.1.0"
+dependencies = [
+ "arrone-core",
+ "serde",
+ "tracing",
 ]
 
 [[package]]

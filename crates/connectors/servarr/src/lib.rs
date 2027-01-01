@@ -164,14 +164,15 @@ pub fn doctor(app: &App, path: Option<&Path>) -> Vec<Check> {
     let job_id = std::time::UNIX_EPOCH
         .elapsed()
         .map_or(0, |d| d.as_millis() as u64);
-    let checks = run(app, path);
+    let checks = inspect(app, path);
     for c in &checks {
         tracing::info!(job_id, id = c.id, level = ?c.level, code = c.code, "{}", c.detail);
     }
     checks
 }
 
-fn run(app: &App, named: Option<&Path>) -> Vec<Check> {
+/// `doctor` without the log lines, for callers that poll.
+pub fn inspect(app: &App, named: Option<&Path>) -> Vec<Check> {
     let path = named.map_or_else(|| default_config(app), Path::to_path_buf);
     let problem = |level, code, detail: String, next| {
         vec![Check::problem(app.ids.config, level, code, detail, next)]
@@ -403,13 +404,13 @@ mod tests {
     #[test]
     fn missing_default_config_is_not_a_failure() {
         let missing = Path::new("no-such-config.xml");
-        assert_eq!(run(sonarr(), Some(missing))[0].level, Level::Fail);
+        assert_eq!(inspect(sonarr(), Some(missing))[0].level, Level::Fail);
         assert_eq!(
-            run(sonarr(), Some(missing))[0].code,
+            inspect(sonarr(), Some(missing))[0].code,
             Some("SONARR_CONFIG_UNREADABLE")
         );
         if !default_config(sonarr()).exists() {
-            assert_eq!(run(sonarr(), None)[0].code, Some("SONARR_NOT_FOUND"));
+            assert_eq!(inspect(sonarr(), None)[0].code, Some("SONARR_NOT_FOUND"));
         }
     }
 }
