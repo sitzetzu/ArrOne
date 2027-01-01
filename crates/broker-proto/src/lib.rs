@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// A closed list: the caller can never name a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,12 +28,14 @@ impl AppId {
     }
 }
 
-/// `Restart` restarts the app's Windows service, then reads like `Read`.
+/// `Restart` restarts the app's Windows service and `Install` installs an app
+/// that is not there yet; both then read like `Read`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Op {
     Read,
     Restart,
+    Install,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -90,10 +92,10 @@ mod tests {
         );
         assert_eq!(AppId::parse("sonarr"), Some(AppId::Sonarr));
         for bad in [
-            r#"{"version":1,"op":"read","app":"sonarr"}"#,
-            r#"{"version":2,"op":"read","app":"..\\x"}"#,
-            r#"{"version":2,"op":"read","app":"sonarr","path":"c"}"#,
-            r#"{"version":2,"op":"delete","app":"sonarr"}"#,
+            r#"{"version":2,"op":"read","app":"sonarr"}"#,
+            r#"{"version":3,"op":"read","app":"..\\x"}"#,
+            r#"{"version":3,"op":"read","app":"sonarr","path":"c"}"#,
+            r#"{"version":3,"op":"delete","app":"sonarr"}"#,
         ] {
             assert!(parse_request(bad.as_bytes()).is_err(), "{bad}");
         }

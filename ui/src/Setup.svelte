@@ -67,6 +67,17 @@
     });
   }
 
+  // Only these can be installed so far.
+  const installable = ["sonarr", "radarr", "prowlarr"];
+  let installed = $state<string[]>([]);
+
+  function install(app: string) {
+    run(async () => {
+      await invoke("install", { app });
+      installed.push(app);
+    });
+  }
+
   function save() {
     run(async () => {
       problems = await invoke<Problem[]>("setup_save", { answers, password });
@@ -163,7 +174,17 @@
   <button onclick={() => (step = "edit")} disabled={busy}>Back</button>
   <button onclick={save} disabled={busy}>Save answers</button>
 {:else if step === "saved"}
-  <p role="status">Answers saved. Installing the apps is not available yet.</p>
+  <p role="status">
+    Answers saved.
+    {#if busy}Installing, this takes a few minutes…{/if}
+    {#if installed.length}Installed: {installed.join(", ")}. Apply the links on the Links page.{/if}
+  </p>
+  <p>Installs the latest release from GitHub and sets your login, for this PC only.</p>
+  {#each answers?.apps.filter((a) => installable.includes(a)) ?? [] as app (app)}
+    <button onclick={() => install(app)} disabled={busy || installed.includes(app)}>
+      Install {app}
+    </button>
+  {/each}
   <button onclick={() => (step = "edit")}>Edit</button>
 {/if}
 

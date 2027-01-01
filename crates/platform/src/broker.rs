@@ -40,8 +40,8 @@ use windows_sys::Win32::{
     },
     UI::{
         Shell::{
-            FOLDERID_ProgramData, FOLDERID_System, SHGetKnownFolderPath, ShellExecuteExW,
-            SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+            FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_System, SHGetKnownFolderPath,
+            ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
         },
         WindowsAndMessaging::SW_HIDE,
     },
@@ -256,6 +256,10 @@ pub fn restart_service(name: &str) -> Result<(), String> {
         true => Ok(()),
         false => Err(format!("Windows could not start the {name} service")),
     }
+}
+
+pub fn program_files() -> Result<PathBuf, String> {
+    known_folder(&FOLDERID_ProgramFiles)
 }
 
 fn known_folder(id: &GUID) -> Result<PathBuf, String> {

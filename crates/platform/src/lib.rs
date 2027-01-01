@@ -8,7 +8,7 @@ pub use dpapi::Dpapi;
 #[cfg(windows)]
 mod broker;
 #[cfg(windows)]
-pub use broker::{ask_broker, program_data, restart_service, serve_one};
+pub use broker::{ask_broker, program_data, program_files, restart_service, serve_one};
 
 mod logging;
 mod paths;

@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![cfg_attr(not(windows), allow(dead_code))]
 
+mod install;
+
 use arrone_broker_proto::{Fields, Op, Response};
 use std::{io::Read, path::Path};
 
@@ -28,16 +30,20 @@ fn read_real(base: &Path, app: &str) -> Result<String, String> {
     Ok(xml)
 }
 
-/// `restart` takes the service name, which comes from our own list of apps.
+/// `act` gets the service name from our own list of apps.
 fn answer(
     base: &Path,
     request: &[u8],
-    restart: impl FnOnce(&'static str) -> Result<(), String>,
+    act: impl FnOnce(Op, &'static str) -> Result<(), String>,
 ) -> Response {
     let (op, id) = arrone_broker_proto::parse_request(request)?;
     let app = arrone_servarr::app(id.id()).ok_or("unknown app")?;
-    if op == Op::Restart {
-        restart(app.name)?;
+    // Never over an existing install, not even a half removed one.
+    if op == Op::Install && base.join(app.name).exists() {
+        return Err(format!("{} is already installed", app.name));
+    }
+    if op != Op::Read {
+        act(op, app.name)?;
     }
     let config = arrone_servarr::Config::parse(app, &read_real(base, app.name)?)?;
     Ok(Fields::from(config))
@@ -48,8 +54,33 @@ fn main() -> Result<(), String> {
     let pipe = std::env::args().nth(1).ok_or("started without a pipe")?;
     let base = arrone_platform::program_data()?;
     arrone_platform::serve_one(&pipe, |request| {
-        let reply = answer(&base, request, arrone_platform::restart_service);
+        let reply = answer(&base, request, |op, name| {
+            if op == Op::Install {
+                install_app(name)?;
+            }
+            arrone_platform::restart_service(name)
+        });
         serde_json::to_vec(&reply).expect("reply serializes")
+    })
+}
+
+#[cfg(windows)]
+fn install_app(name: &str) -> Result<(), String> {
+    let staging = arrone_platform::program_files()?.join(r"ArrOne\staging");
+    install::install(name, &staging, |installer| {
+        let status = std::process::Command::new(installer)
+            .args([
+                "/VERYSILENT",
+                "/SUPPRESSMSGBOXES",
+                "/NORESTART",
+                "/TASKS=windowsService",
+            ])
+            .status()
+            .map_err(|e| format!("cannot start the installer: {e}"))?;
+        status
+            .success()
+            .then_some(())
+            .ok_or_else(|| format!("the {name} installer failed ({status})"))
     })
 }
 
@@ -71,18 +102,21 @@ mod tests {
         std::fs::write(base.join("Sonarr/config.xml"), xml).unwrap();
         let mut restarted = Vec::new();
         let read = request(Op::Read, AppId::Sonarr);
-        let ok = answer(&base, &read, |_| panic!("a read restarts nothing"));
+        let ok = answer(&base, &read, |_, _| panic!("a read changes nothing"));
         let ok = ok.ok().unwrap();
         assert_eq!((ok.api_key.as_str(), ok.port), ("k", 8989));
         std::os::unix::fs::symlink(base.join("Sonarr"), base.join("Radarr")).unwrap();
         let restart = request(Op::Restart, AppId::Sonarr);
-        let done = answer(&base, &restart, |name| {
-            restarted.push(name);
+        let done = answer(&base, &restart, |op, name| {
+            restarted.push((op, name));
             Ok(())
         });
         assert!(done.is_ok());
-        assert_eq!(restarted, ["Sonarr"]);
-        assert!(answer(&base, &request(Op::Read, AppId::Radarr), |_| Ok(())).is_err());
+        assert_eq!(restarted, [(Op::Restart, "Sonarr")]);
+        let install = request(Op::Install, AppId::Sonarr);
+        let refused = answer(&base, &install, |_, _| panic!("already there"));
+        assert!(refused.is_err());
+        assert!(answer(&base, &request(Op::Read, AppId::Radarr), |_, _| Ok(())).is_err());
         std::fs::remove_dir_all(base).unwrap();
     }
 }
