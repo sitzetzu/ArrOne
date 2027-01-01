@@ -70,6 +70,17 @@ pub fn default_config() -> PathBuf {
 }
 
 pub fn doctor(config_path: &Path) -> Vec<Check> {
+    let job_id = std::time::UNIX_EPOCH
+        .elapsed()
+        .map_or(0, |d| d.as_millis() as u64);
+    let checks = run(config_path);
+    for c in &checks {
+        tracing::info!(job_id, id = c.id, level = ?c.level, code = c.code, "{}", c.detail);
+    }
+    checks
+}
+
+fn run(config_path: &Path) -> Vec<Check> {
     match Config::load(config_path) {
         Ok(config) => check(&config),
         Err(e) => vec![Check::problem(

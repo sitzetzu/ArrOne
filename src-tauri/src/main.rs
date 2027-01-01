@@ -11,6 +11,8 @@ async fn sonarr_health() -> Result<Vec<Check>, String> {
 }
 
 fn main() {
+    // A GUI has no console; it starts without logs rather than not at all.
+    let _ = arrone_platform::init_logging("app", arrone_vault::redact);
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![sonarr_health])
         .run(tauri::generate_context!())

@@ -8,4 +8,6 @@ publish.workspace = true
 [dependencies]
 arrone-core.workspace = true
 arrone-sonarr.workspace = true
+arrone-platform.workspace = true
+arrone-vault.workspace = true
 serde_json.workspace = true

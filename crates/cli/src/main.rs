@@ -28,6 +28,10 @@ fn main() -> ExitCode {
         }
     }
 
+    // Doctor must still run when the log folder cannot be written.
+    if let Err(e) = arrone_platform::init_logging("cli", arrone_vault::redact) {
+        eprintln!("logging is off: {e}");
+    }
     let checks = arrone_sonarr::doctor(&config);
     if json {
         println!(
