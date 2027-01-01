@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![cfg_attr(not(windows), allow(dead_code))]
 
-use arrone_broker_proto::{Fields, Response};
+use arrone_broker_proto::{Fields, Op, Response};
 use std::{io::Read, path::Path};
 
 /// Reads `<base>/<app>/config.xml` only if no part of it is a link or junction:
@@ -28,9 +28,17 @@ fn read_real(base: &Path, app: &str) -> Result<String, String> {
     Ok(xml)
 }
 
-fn answer(base: &Path, request: &[u8]) -> Response {
-    let id = arrone_broker_proto::parse_request(request)?.id();
-    let app = arrone_servarr::app(id).ok_or("unknown app")?;
+/// `restart` takes the service name, which comes from our own list of apps.
+fn answer(
+    base: &Path,
+    request: &[u8],
+    restart: impl FnOnce(&'static str) -> Result<(), String>,
+) -> Response {
+    let (op, id) = arrone_broker_proto::parse_request(request)?;
+    let app = arrone_servarr::app(id.id()).ok_or("unknown app")?;
+    if op == Op::Restart {
+        restart(app.name)?;
+    }
     let config = arrone_servarr::Config::parse(app, &read_real(base, app.name)?)?;
     Ok(Fields::from(config))
 }
@@ -40,7 +48,8 @@ fn main() -> Result<(), String> {
     let pipe = std::env::args().nth(1).ok_or("started without a pipe")?;
     let base = arrone_platform::program_data()?;
     arrone_platform::serve_one(&pipe, |request| {
-        serde_json::to_vec(&answer(&base, request)).expect("reply serializes")
+        let reply = answer(&base, request, arrone_platform::restart_service);
+        serde_json::to_vec(&reply).expect("reply serializes")
     })
 }
 
@@ -52,7 +61,7 @@ fn main() {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use arrone_broker_proto::{request, AppId};
+    use arrone_broker_proto::{request, AppId, Op};
 
     #[test]
     fn reads_the_real_file_and_refuses_links() {
@@ -60,10 +69,20 @@ mod tests {
         std::fs::create_dir_all(base.join("Sonarr")).unwrap();
         let xml = "<Config><ApiKey>k</ApiKey></Config>";
         std::fs::write(base.join("Sonarr/config.xml"), xml).unwrap();
-        let ok = answer(&base, &request(AppId::Sonarr)).ok().unwrap();
+        let mut restarted = Vec::new();
+        let read = request(Op::Read, AppId::Sonarr);
+        let ok = answer(&base, &read, |_| panic!("a read restarts nothing"));
+        let ok = ok.ok().unwrap();
         assert_eq!((ok.api_key.as_str(), ok.port), ("k", 8989));
         std::os::unix::fs::symlink(base.join("Sonarr"), base.join("Radarr")).unwrap();
-        assert!(answer(&base, &request(AppId::Radarr)).is_err());
+        let restart = request(Op::Restart, AppId::Sonarr);
+        let done = answer(&base, &restart, |name| {
+            restarted.push(name);
+            Ok(())
+        });
+        assert!(done.is_ok());
+        assert_eq!(restarted, ["Sonarr"]);
+        assert!(answer(&base, &request(Op::Read, AppId::Radarr), |_| Ok(())).is_err());
         std::fs::remove_dir_all(base).unwrap();
     }
 }

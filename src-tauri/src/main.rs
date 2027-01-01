@@ -2,7 +2,7 @@
 
 mod setup;
 
-use arrone_broker_proto::AppId;
+use arrone_broker_proto::{AppId, Op};
 use arrone_core::{Check, Level, QBittorrent, Secret, SecretStore};
 use arrone_monitor::{Monitor, Snapshot};
 use std::{sync::Arc, time::Duration};
@@ -48,15 +48,15 @@ fn checks(app: &arrone_servarr::App) -> Vec<Check> {
 }
 
 #[cfg(windows)]
-fn fetch(app: AppId) -> Result<(), String> {
-    let reply = arrone_platform::ask_broker(&arrone_broker_proto::request(app))?;
+fn fetch(op: Op, app: AppId) -> Result<(), String> {
+    let reply = arrone_platform::ask_broker(&arrone_broker_proto::request(op, app))?;
     let fields = arrone_broker_proto::parse_response(&reply)?;
     let json = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
     setup::vault()?.set(&cached_name(app.id()), &arrone_core::Secret::new(json))
 }
 
 #[cfg(not(windows))]
-fn fetch(_: AppId) -> Result<(), String> {
+fn fetch(_: Op, _: AppId) -> Result<(), String> {
     Err("needs Windows".into())
 }
 
@@ -156,9 +156,18 @@ async fn wire(apply: bool) -> Result<Vec<Check>, String> {
 /// Shows a UAC prompt, so only a click may call this; the monitor never does.
 #[tauri::command]
 async fn read_elevated(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<(), String> {
-    let monitor = Arc::clone(&monitor);
+    ask(Op::Read, app, Arc::clone(&monitor)).await
+}
+
+/// Also behind a UAC prompt, which is the confirmation.
+#[tauri::command]
+async fn restart(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<(), String> {
+    ask(Op::Restart, app, Arc::clone(&monitor)).await
+}
+
+async fn ask(op: Op, app: AppId, monitor: Arc<Monitor>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        fetch(app)?;
+        fetch(op, app)?;
         monitor.refresh();
         Ok(())
     })
@@ -183,6 +192,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             health,
             read_elevated,
+            restart,
             wire,
             qbittorrent_save,
             backup,

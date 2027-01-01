@@ -11,10 +11,12 @@ use std::{
         ffi::{OsStrExt, OsStringExt},
         fs::OpenOptionsExt,
         io::{AsRawHandle, FromRawHandle},
+        process::CommandExt,
     },
     path::PathBuf,
     ptr::null_mut,
 };
+use windows_sys::core::GUID;
 use windows_sys::Win32::{
     Foundation::{
         CloseHandle, GetLastError, LocalFree, ERROR_CANCELLED, ERROR_PIPE_CONNECTED,
@@ -32,14 +34,14 @@ use windows_sys::Win32::{
             GetNamedPipeServerProcessId, PIPE_REJECT_REMOTE_CLIENTS,
         },
         Threading::{
-            GetProcessId, OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject, INFINITE,
-            PROCESS_QUERY_LIMITED_INFORMATION,
+            GetProcessId, OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject,
+            CREATE_NO_WINDOW, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION,
         },
     },
     UI::{
         Shell::{
-            FOLDERID_ProgramData, SHGetKnownFolderPath, ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS,
-            SHELLEXECUTEINFOW,
+            FOLDERID_ProgramData, FOLDERID_System, SHGetKnownFolderPath, ShellExecuteExW,
+            SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
         },
         WindowsAndMessaging::SW_HIDE,
     },
@@ -234,16 +236,39 @@ pub fn serve_one(name: &str, answer: impl FnOnce(&[u8]) -> Vec<u8>) -> Result<()
 
 /// From Windows itself: an elevated process must not trust `%ProgramData%`.
 pub fn program_data() -> Result<PathBuf, String> {
+    known_folder(&FOLDERID_ProgramData)
+}
+
+/// Stops the service if it runs, then starts it. Only the broker, which gets
+/// `name` from a fixed list, should call this.
+pub fn restart_service(name: &str) -> Result<(), String> {
+    let net = known_folder(&FOLDERID_System)?.join("net.exe");
+    let run = |verb| {
+        std::process::Command::new(&net)
+            .args([verb, name])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .map_err(|e| format!("cannot run net.exe: {e}"))
+    };
+    // Fails when the service is already stopped; the start below decides.
+    run("stop")?;
+    match run("start")?.success() {
+        true => Ok(()),
+        false => Err(format!("Windows could not start the {name} service")),
+    }
+}
+
+fn known_folder(id: &GUID) -> Result<PathBuf, String> {
     let mut raw = null_mut();
     // SAFETY: `raw` receives a string that is freed below, also on failure.
     unsafe {
-        let status = SHGetKnownFolderPath(&FOLDERID_ProgramData, 0, null_mut(), &mut raw);
+        let status = SHGetKnownFolderPath(id, 0, null_mut(), &mut raw);
         let path = (status == 0 && !raw.is_null()).then(|| {
             let len = (0..).take_while(|&i| *raw.add(i) != 0).count();
             std::ffi::OsString::from_wide(std::slice::from_raw_parts(raw, len))
         });
         CoTaskMemFree(raw as _);
         path.map(PathBuf::from)
-            .ok_or_else(|| "cannot find ProgramData".into())
+            .ok_or_else(|| "cannot find a Windows folder".into())
     }
 }

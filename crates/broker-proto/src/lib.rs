@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// A closed list: the caller can never name a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,10 +28,19 @@ impl AppId {
     }
 }
 
+/// `Restart` restarts the app's Windows service, then reads like `Read`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Op {
+    Read,
+    Restart,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ReadConfig {
+pub struct Request {
     pub version: u32,
+    pub op: Op,
     pub app: AppId,
 }
 
@@ -47,20 +56,21 @@ pub struct Fields {
 
 pub type Response = Result<Fields, String>;
 
-pub fn request(app: AppId) -> Vec<u8> {
-    let request = ReadConfig {
+pub fn request(op: Op, app: AppId) -> Vec<u8> {
+    let request = Request {
         version: VERSION,
+        op,
         app,
     };
     serde_json::to_vec(&request).expect("request serializes")
 }
 
-pub fn parse_request(line: &[u8]) -> Result<AppId, String> {
-    let request: ReadConfig = serde_json::from_slice(line).map_err(|_| "bad request")?;
+pub fn parse_request(line: &[u8]) -> Result<(Op, AppId), String> {
+    let request: Request = serde_json::from_slice(line).map_err(|_| "bad request")?;
     if request.version != VERSION {
         return Err("the broker is a different version than ArrOne".into());
     }
-    Ok(request.app)
+    Ok((request.op, request.app))
 }
 
 pub fn parse_response(line: &[u8]) -> Response {
@@ -74,12 +84,16 @@ mod tests {
 
     #[test]
     fn only_known_apps_and_this_version() {
-        assert_eq!(parse_request(&request(AppId::Radarr)), Ok(AppId::Radarr));
+        assert_eq!(
+            parse_request(&request(Op::Restart, AppId::Radarr)),
+            Ok((Op::Restart, AppId::Radarr))
+        );
         assert_eq!(AppId::parse("sonarr"), Some(AppId::Sonarr));
         for bad in [
-            r#"{"version":2,"app":"sonarr"}"#,
-            r#"{"version":1,"app":"..\\x"}"#,
-            r#"{"version":1,"app":"sonarr","path":"c"}"#,
+            r#"{"version":1,"op":"read","app":"sonarr"}"#,
+            r#"{"version":2,"op":"read","app":"..\\x"}"#,
+            r#"{"version":2,"op":"read","app":"sonarr","path":"c"}"#,
+            r#"{"version":2,"op":"delete","app":"sonarr"}"#,
         ] {
             assert!(parse_request(bad.as_bytes()).is_err(), "{bad}");
         }
