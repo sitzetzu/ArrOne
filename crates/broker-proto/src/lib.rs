@@ -1,0 +1,87 @@
+//! The only things an unelevated process can ask the elevated broker.
+//! One JSON line each way.
+
+use serde::{Deserialize, Serialize};
+
+pub const VERSION: u32 = 1;
+
+/// A closed list: the caller can never name a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppId {
+    Sonarr,
+    Radarr,
+    Prowlarr,
+}
+
+impl AppId {
+    pub fn parse(id: &str) -> Option<Self> {
+        serde_json::from_value(id.into()).ok()
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Sonarr => "sonarr",
+            Self::Radarr => "radarr",
+            Self::Prowlarr => "prowlarr",
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadConfig {
+    pub version: u32,
+    pub app: AppId,
+}
+
+/// The fields ArrOne needs, never the file itself. No `Debug`: it holds the key.
+#[derive(Serialize, Deserialize)]
+pub struct Fields {
+    pub api_key: String,
+    pub port: u16,
+    pub bind: String,
+    pub url_base: String,
+    pub auth_method: String,
+}
+
+pub type Response = Result<Fields, String>;
+
+pub fn request(app: AppId) -> Vec<u8> {
+    let request = ReadConfig {
+        version: VERSION,
+        app,
+    };
+    serde_json::to_vec(&request).expect("request serializes")
+}
+
+pub fn parse_request(line: &[u8]) -> Result<AppId, String> {
+    let request: ReadConfig = serde_json::from_slice(line).map_err(|_| "bad request")?;
+    if request.version != VERSION {
+        return Err("the broker is a different version than ArrOne".into());
+    }
+    Ok(request.app)
+}
+
+pub fn parse_response(line: &[u8]) -> Response {
+    // The parse error is dropped: it could quote the key.
+    serde_json::from_slice::<Response>(line).map_err(|_| "bad reply from the broker")?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_known_apps_and_this_version() {
+        assert_eq!(parse_request(&request(AppId::Radarr)), Ok(AppId::Radarr));
+        assert_eq!(AppId::parse("sonarr"), Some(AppId::Sonarr));
+        for bad in [
+            r#"{"version":2,"app":"sonarr"}"#,
+            r#"{"version":1,"app":"..\\x"}"#,
+            r#"{"version":1,"app":"sonarr","path":"c"}"#,
+        ] {
+            assert!(parse_request(bad.as_bytes()).is_err(), "{bad}");
+        }
+    }
+}

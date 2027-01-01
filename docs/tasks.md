@@ -8,12 +8,12 @@
 | P1c Signed self-updater and installer | open (needs owner: signing key) | | Claude |
 | P2a Radarr and Prowlarr read-only checks | in review | `task/p2a-servarr` (on top of PR #6) | Claude |
 | P2b Monitor: scheduler and state cache | in review | `task/p2b-monitor` (on top of P2a) | Claude |
-| P2c Minimal broker: read-only config access | open | | Claude |
+| P2c Minimal broker: read-only config access | in review | `task/p2c-broker` (on top of PR #8) | Claude |
 | P0 spikes: qBittorrent, Jellyfin, Cleanuparr auth | open | | |
 | P4a Setup wizard: inputs and validation (PLAN section 6) | in review | `task/p4a-setup-wizard` (on top of PR #4) | Claude |
 | P4b Wizard: indexers, subtitles, VPN, per-app password, adopt choice, folder picker, port check | open | | |
 
-Next: P2c (minimal broker). P1c waits for the key.
+Next: P0 spikes (qBittorrent, Jellyfin, Cleanuparr auth). P1c waits for the key.
 Blocked: P1c until the owner adds the updater signing key as an environment secret.
 
 Notes: The wizard saves to `setup.json` and the vault; nothing installs from them yet. Passphrase export comes with backup (P3). Sonarr started by hand raises a Windows Firewall prompt: provisioning must set loopback bind or a rule.

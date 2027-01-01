@@ -9,9 +9,9 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 
 ## State
 - Nothing is merged; `main` holds only README, LICENSE and `.gitignore`.
-- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor.
-- Newest branch: `task/p2b-monitor`. Branch the next task from it.
-- Next: P2c (minimal broker).
+- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor (#8), then the P2c broker.
+- Newest branch: `task/p2c-broker`. Branch the next task from it.
+- Next: P0 spikes (qBittorrent, Jellyfin, Cleanuparr auth).
 - Waiting on owner: merge the stacked pull requests; updater signing key for P1c.
 
 ## Sandbox test of PR #8 (2026-12-31, build 7a8619e, passed)
@@ -21,6 +21,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
+- Broker (P2c): UAC prompt, unelevated app to elevated broker, the button, saved config. CI covers only an already elevated run.
 - The "(stale)" label (needs a poll that hangs for over 90 s).
 
 ## Owner rules
