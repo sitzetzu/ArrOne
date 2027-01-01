@@ -96,9 +96,16 @@ fn main() -> ExitCode {
 
 /// Links Prowlarr to each app that is installed.
 fn wire(apply: bool, elevate: bool) -> Vec<Check> {
+    let setup = arrone_platform::data_dir()
+        .and_then(|dir| arrone_provision::saved(&dir.join("setup.json")))
+        .unwrap_or_else(|e| {
+            eprintln!("root folders skipped: {e}");
+            None
+        });
     arrone_servarr::wire(
         apply,
         qbittorrent().as_ref(),
+        |app| setup.as_ref()?.root_for(app.id),
         |app| arrone_servarr::default_config(app).exists(),
         |app| {
             if elevate {

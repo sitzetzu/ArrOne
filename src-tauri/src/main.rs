@@ -94,19 +94,21 @@ async fn qbittorrent_save(key: String, port: u16) -> Result<Check, String> {
 #[tauri::command]
 async fn wire(apply: bool) -> Result<Vec<Check>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        arrone_servarr::wire(
+        let setup = arrone_provision::saved(&arrone_platform::data_dir()?.join("setup.json"))?;
+        Ok(arrone_servarr::wire(
             apply,
             qbittorrent().as_ref(),
+            |app| setup.as_ref()?.root_for(app.id),
             |app| arrone_servarr::default_config(app).exists(),
             config,
             |action, state| {
                 let db = arrone_platform::data_dir()?.join("arrone.db");
                 arrone_store::Store::open(&db)?.journal(action, state)
             },
-        )
+        ))
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }
 
 /// Shows a UAC prompt, so only a click may call this; the monitor never does.

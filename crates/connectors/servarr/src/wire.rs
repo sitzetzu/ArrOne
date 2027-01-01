@@ -28,6 +28,7 @@ struct Entry<'a> {
 pub fn wire(
     apply: bool,
     client: Option<&QBittorrent>,
+    root: impl Fn(&App) -> Option<String>,
     installed: impl Fn(&App) -> bool,
     read: impl Fn(&App) -> Result<Config, String>,
     mut record: impl FnMut(&str, &str) -> Result<(), String>,
@@ -49,14 +50,17 @@ pub fn wire(
             }
         };
         if let Some(q) = client {
-            out.push(step(
+            out.push(link(
                 download_client(target, &config, q),
                 apply,
                 &mut record,
             ));
         }
+        if let Some(path) = root(target) {
+            out.push(root_folder(target, &config, &path, apply, &mut record));
+        }
         if let Some(p) = &prowlarr {
-            out.push(step(application(p, target, &config), apply, &mut record));
+            out.push(link(application(p, target, &config), apply, &mut record));
         }
     }
     out
@@ -97,48 +101,111 @@ fn download_client<'a>(target: &'static App, config: &'a Config, q: &QBittorrent
 }
 
 enum Outcome {
+    /// What is already there, for the user.
     Exists(String),
     Created,
     Missing,
 }
 
+struct Plan<'a> {
+    id: &'static str,
+    action: &'a str,
+    would: &'a str,
+}
+
+fn link(entry: Entry, apply: bool, record: &mut Record) -> Check {
+    let plan = Plan {
+        id: entry.id,
+        action: &entry.action,
+        would: &entry.would,
+    };
+    step(plan, apply, record, |apply| reconcile(&entry, apply))
+}
+
+/// Adds the folder chosen in setup, only to an app that has no root folder.
+fn root_folder(
+    target: &App,
+    config: &Config,
+    path: &str,
+    apply: bool,
+    record: &mut Record,
+) -> Check {
+    let url = format!("{}/api/v3/rootfolder", config.base_url());
+    let first = || -> Result<Option<String>, String> {
+        let list = get(config, &url)?;
+        let list = list.as_array().ok_or("the reply is not a list")?;
+        Ok(list.first().map(|f| {
+            f["path"]
+                .as_str()
+                .unwrap_or("an unknown folder")
+                .to_string()
+        }))
+    };
+    let plan = Plan {
+        id: target.ids.root,
+        action: &format!("root {}", target.id),
+        would: &format!("would add the root folder {path} to {}", target.name),
+    };
+    step(plan, apply, record, |apply| {
+        if let Some(at) = first()? {
+            return Ok(Outcome::Exists(format!("already has the root folder {at}")));
+        }
+        if !apply {
+            return Ok(Outcome::Missing);
+        }
+        if !std::path::Path::new(path).is_absolute() {
+            return Err(format!("{path} is not a full path"));
+        }
+        // The app refuses a folder that does not exist.
+        std::fs::create_dir_all(path).map_err(|e| format!("cannot create {path}: {e}"))?;
+        post(config, &url, &json!({ "path": path }))?;
+        first()?.ok_or("the app did not keep the root folder")?;
+        Ok(Outcome::Created)
+    })
+}
+
 /// Previews, and if asked and needed, writes with a note before and after.
-fn step(entry: Entry, apply: bool, record: &mut Record) -> Check {
+fn step(
+    plan: Plan,
+    apply: bool,
+    record: &mut Record,
+    run: impl Fn(bool) -> Result<Outcome, String>,
+) -> Check {
     let failed = |e: String| {
         Check::problem(
-            entry.id,
+            plan.id,
             Level::Fail,
             "LINK_FAILED",
             e,
             "Check that both apps are healthy with doctor, then try again.",
         )
     };
-    let mut result = reconcile(&entry, false);
+    let mut result = run(false);
     if apply && matches!(result, Ok(Outcome::Missing)) {
-        if let Err(e) = record(&entry.action, "running") {
+        if let Err(e) = record(plan.action, "running") {
             return failed(format!(
                 "nothing changed, the journal cannot be written: {e}"
             ));
         }
-        result = reconcile(&entry, true);
+        result = run(true);
         // "skipped": someone else added it in the meantime, so it is not ours.
         let state = match result {
             Ok(Outcome::Created) => "committed",
             Ok(_) => "skipped",
             Err(_) => "failed",
         };
-        if let Err(e) = record(&entry.action, state) {
-            tracing::error!(code = "JOURNAL", "{} {state}: {e}", entry.action);
+        if let Err(e) = record(plan.action, state) {
+            tracing::error!(code = "JOURNAL", "{} {state}: {e}", plan.action);
         }
     }
     match result {
-        Ok(Outcome::Exists(at)) => Check::ok(entry.id, format!("already linked to {at}")),
-        Ok(Outcome::Created) => Check::ok(entry.id, "linked"),
+        Ok(Outcome::Exists(detail)) => Check::ok(plan.id, detail),
+        Ok(Outcome::Created) => Check::ok(plan.id, "linked"),
         Ok(Outcome::Missing) => Check::problem(
-            entry.id,
+            plan.id,
             Level::Warn,
             "NOT_LINKED",
-            entry.would.clone(),
+            plan.would,
             "Apply the links (command line: wire --apply).",
         ),
         Err(e) => failed(e),
@@ -147,7 +214,7 @@ fn step(entry: Entry, apply: bool, record: &mut Record) -> Check {
 
 fn reconcile(entry: &Entry, apply: bool) -> Result<Outcome, String> {
     if let Some(at) = existing(entry)? {
-        return Ok(Outcome::Exists(at));
+        return Ok(Outcome::Exists(format!("already linked to {at}")));
     }
     if !apply {
         return Ok(Outcome::Missing);
@@ -276,7 +343,7 @@ mod tests {
         let prowlarr = config(fake(replies), "p");
         let sonarr = app("sonarr").unwrap();
         let target = config(8989, "sekret123");
-        step(
+        link(
             application(&prowlarr, sonarr, &target),
             apply,
             &mut |_, _| Ok(()),
@@ -306,12 +373,12 @@ mod tests {
         let sonarr = app("sonarr").unwrap();
         let owner = config(port, "k");
         let mut note = |_: &str, _: &str| Ok(());
-        let created = step(download_client(sonarr, &owner, &q), true, &mut note);
+        let created = link(download_client(sonarr, &owner, &q), true, &mut note);
         assert_eq!(
             (created.id, created.detail.as_str()),
             ("sonarr.qbittorrent", "linked")
         );
-        let again = step(download_client(sonarr, &owner, &q), true, &mut note);
+        let again = link(download_client(sonarr, &owner, &q), true, &mut note);
         assert_eq!(again.detail, "already linked to 127.0.0.1:8080");
     }
 
@@ -363,10 +430,17 @@ mod tests {
         let read = move |a: &App| Ok(config(if a.id == "prowlarr" { port } else { 8989 }, "k"));
         let only_sonarr = |a: &App| a.id != "radarr";
         let mut notes = Vec::new();
-        let done = wire(true, None, only_sonarr, read, |action, state| {
-            notes.push(format!("{action}: {state}"));
-            Ok(())
-        });
+        let done = wire(
+            true,
+            None,
+            |_| None,
+            only_sonarr,
+            read,
+            |action, state| {
+                notes.push(format!("{action}: {state}"));
+                Ok(())
+            },
+        );
         assert_eq!(done[0].detail, "linked");
         assert_eq!(
             notes,
@@ -382,10 +456,37 @@ mod tests {
         let refused = wire(
             true,
             None,
+            |_| None,
             only_sonarr,
             read,
             |_, _| Err("disk full".into()),
         );
         assert!(refused[0].detail.starts_with("nothing changed"));
+    }
+
+    #[test]
+    fn adds_a_root_folder_only_when_the_app_has_none() {
+        let dir = std::env::temp_dir().join(format!("arrone-root-{}", std::process::id()));
+        let path = dir.to_str().unwrap();
+        let has = r#"[{"path":"D:\\tv"}]"#;
+        let port = fake(vec![
+            (200, "[]"),
+            (200, "[]"),
+            (201, "{}"),
+            (200, has),
+            (200, has),
+        ]);
+        let sonarr = app("sonarr").unwrap();
+        let owner = config(port, "k");
+        let mut note = |_: &str, _: &str| Ok(());
+        let added = root_folder(sonarr, &owner, path, true, &mut note);
+        assert_eq!(
+            (added.id, added.detail.as_str()),
+            ("sonarr.rootfolder", "linked")
+        );
+        assert!(dir.is_dir());
+        let again = root_folder(sonarr, &owner, path, true, &mut note);
+        assert_eq!(again.detail, r"already has the root folder D:\tv");
+        std::fs::remove_dir(dir).unwrap();
     }
 }
