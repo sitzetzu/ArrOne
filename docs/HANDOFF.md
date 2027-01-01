@@ -1,0 +1,37 @@
+# Handoff (2026-12-30)
+
+`docs/PLAN.md` is the source of truth, `docs/tasks.md` the task list. This file is the state they do not hold. Rewrite it, do not append.
+
+## Start prompt for a new chat
+```
+Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.md on the newest task branch (see HANDOFF). Do the `Next:` task. Update docs/tasks.md and docs/HANDOFF.md before stopping.
+```
+
+## State
+- Nothing is merged; `main` holds only README, LICENSE and `.gitignore`.
+- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr.
+- Newest branch: `task/p2a-servarr`. Branch the next task from it.
+- Next: P2b (monitor), then the minimal broker.
+- Waiting on owner: merge #1 to #7; updater signing key for P1c.
+
+## Not yet tested in the sandbox
+- Only the P1b installer was run there (window showed live Sonarr checks).
+- Untested: saving the setup wizard (DPAPI and database in the real app), Radarr and Prowlarr in the window, any fully optimized build.
+
+## Owner rules
+- Terse replies (`/caveman`), smallest complete change (`/ponytail`).
+- Test in the sandbox with fully optimized builds.
+- Trim `CHANGELOG.md` to what affects later updates and fixes.
+
+## Test PC
+- Windows 11 IoT Enterprise LTSC 24H2, sandbox-mcp 1.2.0.
+- MCP `env` needs `SANDBOX_MCP_HOME=D:\Downloads\sandbox-home`.
+- `sandbox_provision` hung once; avoid it.
+- The sandbox cannot sign in to GitHub. The owner downloads the `arrone-windows-x64` artifact into `D:\Downloads`, then Claude copies it in.
+
+## Cloud workspace
+- `static.rust-lang.org` is blocked: set `RUSTUP_TOOLCHAIN` to the installed default.
+- Tauri builds need `apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`.
+- Run `npm --prefix ui ci && npm --prefix ui run build` before `cargo clippy`.
+- Use `gh api` (REST); `gh pr create` does not work.
+- Windows-only code is checked by CI alone.

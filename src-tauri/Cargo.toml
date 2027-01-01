@@ -10,7 +10,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 arrone-core.workspace = true
-arrone-sonarr.workspace = true
+arrone-servarr.workspace = true
 arrone-platform.workspace = true
 arrone-vault.workspace = true
 arrone-provision.workspace = true

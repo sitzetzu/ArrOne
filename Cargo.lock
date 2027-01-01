@@ -51,7 +51,7 @@ dependencies = [
  "arrone-core",
  "arrone-platform",
  "arrone-provision",
- "arrone-sonarr",
+ "arrone-servarr",
  "arrone-store",
  "arrone-vault",
  "serde",
@@ -65,7 +65,7 @@ version = "0.1.0"
 dependencies = [
  "arrone-core",
  "arrone-platform",
- "arrone-sonarr",
+ "arrone-servarr",
  "arrone-vault",
  "serde_json",
 ]
@@ -98,7 +98,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "arrone-sonarr"
+name = "arrone-servarr"
 version = "0.1.0"
 dependencies = [
  "arrone-core",

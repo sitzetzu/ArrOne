@@ -12,10 +12,6 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
-    env:
-      # Pull requests trade exe size for build time; main keeps the profile in Cargo.toml.
-      CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'push' && 'true' || 'false' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'push' && '1' || '16' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -40,28 +36,38 @@ jobs:
           if ($app.HasExited) { throw "app exited with $($app.ExitCode)" }
           if ($app.MainWindowTitle -ne 'ArrOne') { throw "window title '$($app.MainWindowTitle)'" }
           Stop-Process -Id $app.Id
-      - name: Smoke test against a real Sonarr
+      - name: Smoke test against the real apps
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $asset = (gh api repos/Sonarr/Sonarr/releases/latest | ConvertFrom-Json).assets |
-            Where-Object name -like '*win-x64.zip' | Select-Object -First 1
-          $zip = "$env:RUNNER_TEMP\sonarr.zip"
-          Invoke-WebRequest $asset.browser_download_url -OutFile $zip
-          if ($asset.digest -ne "sha256:$((Get-FileHash $zip).Hash.ToLower())") { throw 'digest mismatch' }
-          tar.exe -xf $zip -C $env:RUNNER_TEMP
-          $data = "$env:RUNNER_TEMP\sonarr-data"
-          Start-Process "$env:RUNNER_TEMP\Sonarr\Sonarr.Console.exe" -ArgumentList '-nobrowser', "-data=$data"
-          foreach ($i in 1..60) {
-            try { Invoke-RestMethod http://127.0.0.1:8989/ping | Out-Null; break } catch { Start-Sleep 2 }
+          $apps = @(
+            @{ name = 'Sonarr'; port = 8989; asset = '*win-x64.zip' },
+            @{ name = 'Radarr'; port = 7878; asset = '*windows-core-x64.zip' },
+            @{ name = 'Prowlarr'; port = 9696; asset = '*windows-core-x64.zip' }
+          )
+          foreach ($a in $apps) {
+            $name = $a.name
+            $asset = (gh api "repos/$name/$name/releases/latest" | ConvertFrom-Json).assets |
+              Where-Object name -like $a.asset | Select-Object -First 1
+            $zip = "$env:RUNNER_TEMP\$name.zip"
+            Invoke-WebRequest $asset.browser_download_url -OutFile $zip
+            if ($asset.digest -ne "sha256:$((Get-FileHash $zip).Hash.ToLower())") { throw "$name digest mismatch" }
+            tar.exe -xf $zip -C $env:RUNNER_TEMP
+            $data = "$env:RUNNER_TEMP\$name-data"
+            Start-Process "$env:RUNNER_TEMP\$name\$name.Console.exe" -ArgumentList '-nobrowser', "-data=$data"
+            foreach ($i in 1..60) {
+              try { Invoke-RestMethod "http://127.0.0.1:$($a.port)/ping" | Out-Null; break } catch { Start-Sleep 2 }
+            }
+            $id = $name.ToLower()
+            $out = .\target\release\arrone-cli.exe doctor --json --app $id --config "$data\config.xml"
+            $code = $LASTEXITCODE
+            $out
+            if ($code -ne 0) { throw "$name doctor exit $code" }
+            $checks = $out | ConvertFrom-Json
+            if (-not ($checks | Where-Object { $_.id -eq "$id.health" })) { throw "$name not fully checked" }
           }
-          $out = .\target\release\arrone-cli.exe doctor --json --config "$data\config.xml"
-          $code = $LASTEXITCODE
-          $out
-          if ($code -ne 0) { throw "doctor exit $code" }
-          if (-not ($out | ConvertFrom-Json | Where-Object id -eq 'sonarr.api')) { throw 'api not checked' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: arrone-windows-x64
