@@ -60,6 +60,13 @@
     });
   }
 
+  function browse(field: (typeof folders)[number][0]) {
+    run(async () => {
+      const picked = await invoke<string | null>("pick_folder");
+      if (picked && answers) answers[field] = picked;
+    });
+  }
+
   function save() {
     run(async () => {
       problems = await invoke<Problem[]>("setup_save", { answers, password });
@@ -100,6 +107,9 @@
         aria-invalid={!!problem(field)}
         aria-describedby="{field}-problem"
       />
+      <button type="button" onclick={() => browse(field)} disabled={busy}>
+        Browse for {label.toLowerCase()}
+      </button>
       <p class="bad" id="{field}-problem">{problem(field)}</p>
     {/each}
 

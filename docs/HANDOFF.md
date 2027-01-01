@@ -1,18 +1,17 @@
-# Handoff (2026-12-30)
+# Handoff (2027-01-01)
 
 `docs/PLAN.md` is the source of truth, `docs/tasks.md` the task list. This file is the state they do not hold. Rewrite it, do not append.
 
 ## Start prompt for a new chat
 ```
-Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.md on the newest task branch (see HANDOFF). Do the `Next:` task. Update docs/tasks.md and docs/HANDOFF.md before stopping.
+Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.md on `main` (or the open task branch in HANDOFF). Do the `Next:` task. Update docs/tasks.md and docs/HANDOFF.md before stopping.
 ```
 
 ## State
-- Nothing is merged; `main` holds only README, LICENSE and `.gitignore`.
-- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor (#8), then the P2c broker (#9), then the P0 spike results (#10), then P3a (#11), P3b (#12), then P3c (#13), then P3d (#14), then P3e (#15), then P3f.
-- Newest branch: `task/p3f-broker-restart`. Branch the next task from it.
-- Next: P4b (wizard).
-- Waiting on owner: merge the stacked pull requests; updater signing key for P1c.
+- Pull requests #1 to #16 are merged into `main` (2027-01-01). Branch the next task from `main`.
+- Open: `task/p4b-picker-ports`.
+- Next: P5 (install the chosen apps).
+- Waiting on owner: updater signing key for P1c.
 
 ## Sandbox test of PR #8 (2026-12-31, build 7a8619e, passed)
 - Clean Windows: CLI runs without the Visual C++ runtime; installer and window work; no app errors.
@@ -21,6 +20,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
+- Folder dialog and port check (P4b).
 - Service restart through the broker (P3f): unit tests only.
 - Broker: UAC prompt and unelevated caller (the sandbox has `EnableLUA` 0; needs the VM).
 - Broker fixes in 7c25343 (missing-broker message, old error cleared): CI only.

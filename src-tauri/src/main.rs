@@ -188,6 +188,7 @@ fn main() {
     // shortcut: one interval while the window is open; slow it down when the tray arrives.
     monitor.start(Duration::from_secs(30));
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(monitor)
         .invoke_handler(tauri::generate_handler![
             health,
@@ -199,6 +200,7 @@ fn main() {
             restore,
             setup::setup_load,
             setup::setup_check,
+            setup::pick_folder,
             setup::setup_save
         ])
         .run(tauri::generate_context!())

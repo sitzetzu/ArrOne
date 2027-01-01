@@ -21,3 +21,4 @@ Only entries that affect later updates or fixes (rule: `docs/PLAN.md` section 12
 - `wire` adds the Setup TV/movie folder as root folder to an app that has none, creating the folder.
 - Backup folder format 1: `manifest.json`, `arrone.age`, `<app>.age` (age, passphrase). Codes `BACKUP_FAILED`, `RESTORE_FAILED`. App backups are not restored automatically.
 - Broker protocol 2: requests carry `op` (`read`, `restart`); app and broker must be the same version.
+- Setup: folder dialog, and a check that the ports of not-yet-installed Sonarr, Radarr and Prowlarr are free.
