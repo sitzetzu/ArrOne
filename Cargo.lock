@@ -53,6 +53,7 @@ dependencies = [
  "arrone-monitor",
  "arrone-platform",
  "arrone-provision",
+ "arrone-qbittorrent",
  "arrone-servarr",
  "arrone-store",
  "arrone-vault",
@@ -87,6 +88,7 @@ dependencies = [
  "arrone-broker-proto",
  "arrone-core",
  "arrone-platform",
+ "arrone-qbittorrent",
  "arrone-servarr",
  "arrone-store",
  "arrone-vault",
@@ -127,6 +129,15 @@ dependencies = [
  "arrone-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "arrone-qbittorrent"
+version = "0.1.0"
+dependencies = [
+ "arrone-core",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

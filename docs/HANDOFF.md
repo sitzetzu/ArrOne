@@ -9,9 +9,9 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 
 ## State
 - Nothing is merged; `main` holds only README, LICENSE and `.gitignore`.
-- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor (#8), then the P2c broker (#9), then the P0 spike results (#10), then P3a (#11), then P3b.
-- Newest branch: `task/p3b-journal`. Branch the next task from it.
-- Next: P3c (qBittorrent connector and download client).
+- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor (#8), then the P2c broker (#9), then the P0 spike results (#10), then P3a (#11), P3b (#12), then P3c.
+- Newest branch: `task/p3c-qbittorrent`. Branch the next task from it.
+- Next: P3d (root folders).
 - Waiting on owner: merge the stacked pull requests; updater signing key for P1c.
 
 ## Sandbox test of PR #8 (2026-12-31, build 7a8619e, passed)
@@ -27,6 +27,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 
 ## Sandbox notes
 - P3a and P3b passed with real Sonarr, Radarr and Prowlarr: preview, apply, second run unchanged, journal rows correct, no API keys in the data folder.
+- P3c passed with real qBittorrent 5.3.2, Sonarr and Radarr: CLI and Links page (save, preview, apply, second run unchanged), wrong key gives `QBITTORRENT_AUTH_401`, no key in the data folder. Radarr may warn it cannot see the qBittorrent download folder; wiring is not affected.
 - Passed for build 3299dc5: button, broker reply, saved config used when the file is unreadable, key not in plaintext, junction refused.
 - Start long-running programs with `sandbox_launch`, not `Start-Process` inside `sandbox_exec`: the agent hung once that way.
 

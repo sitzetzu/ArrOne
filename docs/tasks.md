@@ -12,14 +12,14 @@
 | P0 spikes: qBittorrent, Jellyfin, Cleanuparr auth | in review | `task/p0-spikes` (on top of PR #9) | Claude |
 | P3a Wire Prowlarr to Sonarr and Radarr (CLI) | in review | `task/p3a-prowlarr-link` (on top of PR #10) | Claude |
 | P3b Journal of created entries; preview and apply in the app | in review | `task/p3b-journal` (on top of P3a) | Claude |
-| P3c qBittorrent connector; download client in Sonarr and Radarr | open | | Claude |
+| P3c qBittorrent connector; download client in Sonarr and Radarr | in review | `task/p3c-qbittorrent` (on top of P3b) | Claude |
 | P3d Root folders | open | | Claude |
 | P3e Backup, restore, passphrase export | open | | Claude |
 | P3f Broker write operations | open | | Claude |
 | P4a Setup wizard: inputs and validation (PLAN section 6) | in review | `task/p4a-setup-wizard` (on top of PR #4) | Claude |
 | P4b Wizard: indexers, subtitles, VPN, per-app password, adopt choice, folder picker, port check | open | | |
 
-Next: P3c (qBittorrent connector and download client). P1c waits for the key.
+Next: P3d (root folders). P1c waits for the key.
 Blocked: P1c until the owner adds the updater signing key as an environment secret.
 
 Notes: The wizard saves to `setup.json` and the vault; nothing installs from them yet. Passphrase export comes with backup (P3). Sonarr started by hand raises a Windows Firewall prompt: provisioning must set loopback bind or a rule.

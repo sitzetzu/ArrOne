@@ -3,7 +3,7 @@
 mod setup;
 
 use arrone_broker_proto::AppId;
-use arrone_core::{Check, SecretStore};
+use arrone_core::{Check, Level, QBittorrent, Secret, SecretStore};
 use arrone_monitor::{Monitor, Snapshot};
 use std::{sync::Arc, time::Duration};
 
@@ -65,12 +65,38 @@ fn config(app: &arrone_servarr::App) -> Result<arrone_servarr::Config, String> {
     arrone_servarr::load(app).or_else(|e| cached(app.id).ok_or(e))
 }
 
+fn qbittorrent() -> Option<QBittorrent> {
+    let saved = setup::vault().ok()?.secret("qbittorrent").ok()??;
+    arrone_qbittorrent::from_saved(&saved).ok()
+}
+
+/// Tries the key first and saves it only if qBittorrent accepts it.
+/// An empty key means "keep the saved one".
+#[tauri::command]
+async fn qbittorrent_save(key: String, port: u16) -> Result<Check, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let api_key = match key.trim() {
+            "" => qbittorrent().ok_or("enter the API key")?.api_key,
+            key => Secret::new(key),
+        };
+        let q = QBittorrent { port, api_key };
+        let check = arrone_qbittorrent::check(&q);
+        if check.level == Level::Ok {
+            setup::vault()?.set("qbittorrent", &arrone_qbittorrent::to_saved(&q))?;
+        }
+        Ok(check)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Without `apply` this is a preview and nothing is written.
 #[tauri::command]
 async fn wire(apply: bool) -> Result<Vec<Check>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         arrone_servarr::wire(
             apply,
+            qbittorrent().as_ref(),
             |app| arrone_servarr::default_config(app).exists(),
             config,
             |action, state| {
@@ -99,7 +125,13 @@ async fn read_elevated(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> R
 fn main() {
     // A GUI has no console; it starts without logs rather than not at all.
     let _ = arrone_platform::init_logging("app", arrone_vault::redact);
-    let monitor = Monitor::new(|| arrone_servarr::APPS.iter().flat_map(checks).collect());
+    let monitor = Monitor::new(|| {
+        arrone_servarr::APPS
+            .iter()
+            .flat_map(checks)
+            .chain(qbittorrent().map(|q| arrone_qbittorrent::check(&q)))
+            .collect()
+    });
     // shortcut: one interval while the window is open; slow it down when the tray arrives.
     monitor.start(Duration::from_secs(30));
     tauri::Builder::default()
@@ -108,6 +140,7 @@ fn main() {
             health,
             read_elevated,
             wire,
+            qbittorrent_save,
             setup::setup_load,
             setup::setup_check,
             setup::setup_save

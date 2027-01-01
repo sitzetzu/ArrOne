@@ -30,6 +30,7 @@ struct Ids {
     api: &'static str,
     health: &'static str,
     link: &'static str,
+    client: &'static str,
 }
 
 #[derive(Debug)]
@@ -67,6 +68,7 @@ macro_rules! app {
                 api: concat!($id, ".api"),
                 health: concat!($id, ".health"),
                 link: concat!($id, ".link"),
+                client: concat!($id, ".qbittorrent"),
             },
             codes: Codes {
                 not_found: concat!($code, "_NOT_FOUND"),

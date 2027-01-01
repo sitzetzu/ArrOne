@@ -92,3 +92,10 @@ pub trait SecretStore {
     fn secret(&self, name: &str) -> Result<Option<Secret>>;
     fn remove(&self, name: &str) -> Result<()>;
 }
+
+/// How other apps reach the qBittorrent on this PC.
+#[derive(Debug, Clone)]
+pub struct QBittorrent {
+    pub port: u16,
+    pub api_key: Secret,
+}

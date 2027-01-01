@@ -1,4 +1,6 @@
-use arrone_core::{Check, Level};
+#[cfg(windows)]
+use arrone_core::SecretStore;
+use arrone_core::{Check, Level, QBittorrent, Secret};
 use std::{path::PathBuf, process::ExitCode};
 
 const USAGE: &str =
@@ -51,6 +53,8 @@ fn main() -> ExitCode {
     let checks: Vec<_> = if wiring {
         wire(apply, elevate)
     } else {
+        // Only when qBittorrent was set up, and not for a single app.
+        let extra = qbittorrent().filter(|_| only.is_none());
         arrone_servarr::APPS
             .iter()
             .filter(|a| only.is_none_or(|o| o.id == a.id))
@@ -61,6 +65,7 @@ fn main() -> ExitCode {
                     arrone_servarr::doctor(a, config.as_deref())
                 }
             })
+            .chain(extra.map(|q| arrone_qbittorrent::check(&q)))
             .collect()
     };
     if json {
@@ -93,6 +98,7 @@ fn main() -> ExitCode {
 fn wire(apply: bool, elevate: bool) -> Vec<Check> {
     arrone_servarr::wire(
         apply,
+        qbittorrent().as_ref(),
         |app| arrone_servarr::default_config(app).exists(),
         |app| {
             if elevate {
@@ -106,6 +112,37 @@ fn wire(apply: bool, elevate: bool) -> Vec<Check> {
             arrone_store::Store::open(&db)?.journal(action, state)
         },
     )
+}
+
+/// From `ARRONE_QBITTORRENT_KEY` (and `_PORT`), else what the app saved.
+fn qbittorrent() -> Option<QBittorrent> {
+    if let Ok(key) = std::env::var("ARRONE_QBITTORRENT_KEY") {
+        let port = std::env::var("ARRONE_QBITTORRENT_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(arrone_qbittorrent::DEFAULT_PORT);
+        return Some(QBittorrent {
+            port,
+            api_key: Secret::new(key),
+        });
+    }
+    saved_qbittorrent()
+}
+
+#[cfg(windows)]
+fn saved_qbittorrent() -> Option<QBittorrent> {
+    let db = arrone_platform::data_dir().ok()?.join("arrone.db");
+    // Reading must not create the database.
+    let store = db
+        .is_file()
+        .then(|| arrone_store::Store::open(&db).ok())??;
+    let vault = arrone_vault::Vault::new(store, arrone_platform::Dpapi);
+    arrone_qbittorrent::from_saved(&vault.secret("qbittorrent").ok()??).ok()
+}
+
+#[cfg(not(windows))]
+fn saved_qbittorrent() -> Option<QBittorrent> {
+    None
 }
 
 /// Reads the config through the broker; Windows asks for administrator rights.
