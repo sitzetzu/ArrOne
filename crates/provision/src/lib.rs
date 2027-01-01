@@ -68,6 +68,8 @@ pub struct Problem {
 pub struct Machine<'a> {
     pub system_folders: &'a [String],
     pub is_network_drive: &'a dyn Fn(char) -> bool,
+    /// The port an app would need, if something else already listens on it.
+    pub taken_port: &'a dyn Fn(&str) -> Option<u16>,
 }
 
 struct Folder {
@@ -149,6 +151,14 @@ pub fn check(
     if answers.apps.is_empty() || answers.apps.iter().any(|a| !APPS.contains(&a.as_str())) {
         add("apps", "Choose at least one app from the list.");
     }
+    for app in &answers.apps {
+        if let Some(port) = (machine.taken_port)(app) {
+            add(
+                "apps",
+                &format!("Port {port}, which {app} needs, is used by another program."),
+            );
+        }
+    }
     let name = &answers.username;
     if name.is_empty() || name.contains(|c: char| c.is_whitespace() || c.is_control()) {
         add("username", "Enter a username without spaces.");
@@ -224,6 +234,7 @@ mod tests {
         let machine = Machine {
             system_folders: &system,
             is_network_drive: &|letter| letter == 'z',
+            taken_port: &|_| None,
         };
         check(answers, &Secret::new(password), saved, &machine)
             .into_iter()
@@ -304,5 +315,22 @@ mod tests {
         assert!(!std::fs::read_to_string(&file).unwrap().contains("hunter2"));
         assert_eq!(load(&file).unwrap().username, "marv");
         std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn reports_a_port_in_use() {
+        let machine = Machine {
+            system_folders: &[],
+            is_network_drive: &|_| false,
+            taken_port: &|app| (app == "sonarr").then_some(8989),
+        };
+        let found = check(
+            &Answers::default(),
+            &Secret::new("long enough"),
+            false,
+            &machine,
+        );
+        assert_eq!(found.len(), 1);
+        assert!(found[0].message.contains("8989"));
     }
 }
