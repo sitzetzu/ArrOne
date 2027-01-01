@@ -18,7 +18,7 @@
 | P3f Broker write operations | done | `task/p3f-broker-restart` (on top of P3e): restart an app service only | Claude |
 | P3g Grant service accounts access to media folders | open (needs owner: broker would take a folder path) | | Claude |
 | P4a Setup wizard: inputs and validation (PLAN section 6) | done | `task/p4a-setup-wizard` (on top of PR #4) | Claude |
-| P4b Wizard: folder picker, port check | in review | `task/p4b-picker-ports` | Claude |
+| P4b Wizard: folder picker, port check | done | `task/p4b-picker-ports` | Claude |
 | P4c Wizard: indexers, subtitles, VPN, per-app password, adopt choice | open (waits for P5, which uses them) | | |
 | P5 Install the chosen apps (PLAN section 6) | open | | |
 

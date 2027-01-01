@@ -9,7 +9,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 
 ## State
 - Pull requests #1 to #16 are merged into `main` (2027-01-01). Branch the next task from `main`.
-- Open: `task/p4b-picker-ports`.
+- Pull request #17 merged too.
 - Next: P5 (install the chosen apps).
 - Waiting on owner: updater signing key for P1c.
 
@@ -20,8 +20,6 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
-- Folder dialog and port check (P4b).
-- Service restart through the broker (P3f): unit tests only.
 - Broker: UAC prompt and unelevated caller (the sandbox has `EnableLUA` 0; needs the VM).
 - Broker fixes in 7c25343 (missing-broker message, old error cleared): CI only.
 - The "(stale)" label (needs a poll that hangs for over 90 s).
@@ -31,6 +29,8 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - P3c passed with real qBittorrent 5.3.2, Sonarr and Radarr: CLI and Links page (save, preview, apply, second run unchanged), wrong key gives `QBITTORRENT_AUTH_401`, no key in the data folder. Radarr may warn it cannot see the qBittorrent download folder; wiring is not affected.
 - P3d passed with real Sonarr and Radarr (CLI and Links page): preview creates nothing, apply creates the folder and adds it, second run unchanged. Tested with folders on C:; another drive and a folder the service account cannot write are not tested.
 - P3e passed: Backup page with real Sonarr, Radarr and Prowlarr, no password, API key or data in plain text; restore on a second clean sandbox (wrong passphrase writes nothing, second restore keeps what is there); uploading the decrypted Sonarr zip brought its data back. Restore page in the app, and Radarr/Prowlarr zip upload, not tested.
+- P3f passed: restart from CLI and the Health button (running, stopped); a service that is not installed fails with a message. No UAC prompt in the sandbox.
+- P4b passed: folder dialog fills the field; a held port 7878 is reported, installed Sonarr is not.
 - Passed for build 3299dc5: button, broker reply, saved config used when the file is unreadable, key not in plaintext, junction refused.
 - Start long-running programs with `sandbox_launch`, not `Start-Process` inside `sandbox_exec`: the agent hung once that way.
 
