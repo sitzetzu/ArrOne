@@ -79,6 +79,20 @@ jobs:
             $checks = $out | ConvertFrom-Json
             if (-not ($checks | Where-Object { $_.id -eq "$id.health" })) { throw "$name broker read failed" }
           }
+      - name: Link Prowlarr to the real apps, twice
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function wire([switch]$apply) {
+            $a = @('wire', '--json') + @(if ($apply) { '--apply' })
+            $out = .\target\release\arrone-cli.exe @a
+            if ($LASTEXITCODE -ne 0) { throw "wire failed: $out" }
+            Write-Host $out
+            $out | ConvertFrom-Json
+          }
+          if (@(wire | Where-Object code -eq 'PROWLARR_NOT_LINKED').Count -ne 2) { throw 'dry run' }
+          if (@(wire -apply | Where-Object detail -eq 'linked').Count -ne 2) { throw 'apply' }
+          if (@(wire -apply | Where-Object detail -like 'already linked*').Count -ne 2) { throw 'not idempotent' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: arrone-windows-x64

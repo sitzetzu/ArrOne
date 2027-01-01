@@ -13,3 +13,4 @@ Only entries that affect later updates or fixes (rule: `docs/PLAN.md` section 12
 - Fixed: `arrone-cli` did not start on Windows without the Visual C++ runtime (exit `0xC0000135`).
 - New `arrone-broker.exe` (installed beside the app) reads a protected `config.xml` after a UAC prompt. The fields are saved DPAPI-encrypted in `arrone.db` as `config.<app>`.
 - `arrone-cli doctor --elevate` reads through the broker; the broker must be in the same folder.
+- `arrone-cli wire` links Prowlarr to Sonarr and Radarr: a dry run unless `--apply`. Existing entries are never changed.

@@ -2,13 +2,16 @@ use arrone_core::{Check, Level};
 use std::{path::PathBuf, process::ExitCode};
 
 const USAGE: &str =
-    "usage: arrone-cli doctor [--json] [--elevate] [--app sonarr|radarr|prowlarr [--config <config.xml>]]";
+    "usage: arrone-cli wire [--apply] [--elevate] [--json]\n       arrone-cli doctor [--json] [--elevate] [--app sonarr|radarr|prowlarr [--config <config.xml>]]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_none_or(|a| a != "doctor") {
-        return usage();
-    }
+    let wiring = match args.next().as_deref().and_then(|a| a.to_str()) {
+        Some("doctor") => false,
+        Some("wire") => true,
+        _ => return usage(),
+    };
+    let mut apply = false;
     let mut json = false;
     let mut only = None;
     let mut config = None;
@@ -16,6 +19,7 @@ fn main() -> ExitCode {
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--json") => json = true,
+            Some("--apply") => apply = true,
             Some("--elevate") => elevate = true,
             Some("--app") => {
                 only = args
@@ -36,22 +40,29 @@ fn main() -> ExitCode {
     if config.is_some() && (only.is_none() || elevate) {
         return usage();
     }
+    if (apply && !wiring) || (wiring && (only.is_some() || config.is_some())) {
+        return usage();
+    }
 
     // Doctor must still run when the log folder cannot be written.
     if let Err(e) = arrone_platform::init_logging("cli", arrone_vault::redact) {
         eprintln!("logging is off: {e}");
     }
-    let checks: Vec<_> = arrone_servarr::APPS
-        .iter()
-        .filter(|a| only.is_none_or(|o| o.id == a.id))
-        .flat_map(|a| {
-            if elevate {
-                elevated(a)
-            } else {
-                arrone_servarr::doctor(a, config.as_deref())
-            }
-        })
-        .collect();
+    let checks: Vec<_> = if wiring {
+        wire(apply, elevate)
+    } else {
+        arrone_servarr::APPS
+            .iter()
+            .filter(|a| only.is_none_or(|o| o.id == a.id))
+            .flat_map(|a| {
+                if elevate {
+                    elevated(a)
+                } else {
+                    arrone_servarr::doctor(a, config.as_deref())
+                }
+            })
+            .collect()
+    };
     if json {
         println!(
             "{}",
@@ -76,6 +87,31 @@ fn main() -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// Links Prowlarr to each app that is installed.
+fn wire(apply: bool, elevate: bool) -> Vec<Check> {
+    let read = |app: &arrone_servarr::App| {
+        if elevate {
+            read_config(app.id)
+        } else {
+            arrone_servarr::load(app)
+        }
+    };
+    let app = |id| arrone_servarr::app(id).expect("a known app");
+    let prowlarr = match read(app("prowlarr")) {
+        Ok(config) => config,
+        Err(e) => return vec![arrone_servarr::unreadable(app("prowlarr"), e)],
+    };
+    arrone_servarr::TARGETS
+        .map(app)
+        .into_iter()
+        .filter(|a| arrone_servarr::default_config(a).exists())
+        .map(|a| match read(a) {
+            Ok(config) => arrone_servarr::link(&prowlarr, a, &config, apply),
+            Err(e) => arrone_servarr::unreadable(a, e),
+        })
+        .collect()
 }
 
 /// Reads the config through the broker; Windows asks for administrator rights.
