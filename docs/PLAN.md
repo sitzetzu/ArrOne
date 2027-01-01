@@ -120,6 +120,41 @@ On 401: stop retries → re-read config → confirm it works → update vault �
 - Flow: pre-flight → discover → choose (Keep & Migrate / Import Lists / Fresh) → preview → verify downloads → backup → install → wire → health → commit.
 - Loopback by default on fresh installs; ask before changing adopted ones. Never auto-add indexers or delete media.
 
+### Setup wizard: ask everything first, then install unattended
+Pre-flight and discovery run first, so found values are pre-filled. One review screen before anything changes.
+
+| Ask | Default | Used by |
+|---|---|---|
+| Apps to install; adopt or fresh if found | all core apps | all |
+| TV root folder | `D:\Arr\data\media\tv` | Sonarr, Bazarr, Jellyfin |
+| Movie root folder | `D:\Arr\data\media\movies` | Radarr, Bazarr, Jellyfin |
+| Download folder (same volume as media) | `D:\Arr\data\torrents` | qBittorrent |
+| Username and password | user `admin`, no default password; "separate per app" optional | Servarr apps, Bazarr, qBittorrent, Jellyfin |
+| Quality preset: 1080p or 4K | 1080p | Radarr, Sonarr |
+| Indexers: URL and API key (optional, skippable) | none | Prowlarr |
+| Subtitle languages and provider login (optional) | none | Bazarr |
+| VPN network interface (optional) | none | qBittorrent |
+| Advanced: ports, config folder, LAN access | loopback only | all |
+
+- Never ask for API keys or inter-app URLs: generate and wire them.
+- Check while typing: path writable by the service account, not a system folder, hardlink test, free space, port free, password length. Mapped drives do not work for services: require a local or UNC path and test it.
+- One shared password means one leak opens every app; say so on the screen.
+- Passwords go to the vault only, never to the answers file or logs. Saved answers make a re-run or repair ask nothing twice.
+
+### Automation (from SparkBox, no Docker)
+Take the ideas, not the code: SparkBox's installer and wiring are closed source.
+
+| Idea | ArrOne way |
+|---|---|
+| Generate keys before first boot | Write `config.xml` (key, port, loopback bind) before starting the service (P0 verify) |
+| Set logins without the UI | Config API after first start (verified on Sonarr); qBittorrent and Jellyfin per section 2 |
+| Known topology | Loopback addresses from the manifests, wired by the section 2 reconcile |
+| Standard folders and quality | Wizard defaults; quality profiles through Recyclarr (optional) |
+| Re-runnable `arr-bootstrap` | Idempotent reconcile, also `arrone-cli` |
+| `doctor` | Section 3 |
+
+No direct writes to app SQLite databases: schemas change between versions. Use each app's API.
+
 ## 7. Performance
 - Tray keeps Rust core only; destroy WebView on close (prevent exit).
 - Poll fast only when active; 30-60 s idle. qBittorrent `sync/maindata` deltas.

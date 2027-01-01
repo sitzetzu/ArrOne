@@ -7,6 +7,7 @@
 | P1b Tauri shell and Svelte UI showing Sonarr health | in review | `task/p1b-shell` (on top of P1.5a) | Claude |
 | P1c Signed self-updater and installer | open (needs owner: signing key) | | Claude |
 | P0 spikes: qBittorrent, Jellyfin, Cleanuparr auth | open | | |
+| P4a Setup wizard: inputs and validation (PLAN section 6) | open | | |
 
 Next: P2 (read-only connectors, monitor, broker). P1c waits for the key.
 Blocked: P1c until the owner adds the updater signing key as an environment secret.
