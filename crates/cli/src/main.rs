@@ -4,11 +4,12 @@ use arrone_core::{Check, Level, QBittorrent, Secret};
 use std::{path::PathBuf, process::ExitCode};
 
 const USAGE: &str =
-    "usage: arrone-cli backup <folder> | restore <folder> <out>   (passphrase in ARRONE_PASSPHRASE)\n       arrone-cli wire [--apply] [--elevate] [--json]\n       arrone-cli doctor [--json] [--elevate] [--app sonarr|radarr|prowlarr [--config <config.xml>]]";
+    "usage: arrone-cli restart sonarr|radarr|prowlarr\n       arrone-cli backup <folder> | restore <folder> <out>   (passphrase in ARRONE_PASSPHRASE)\n       arrone-cli wire [--apply] [--elevate] [--json]\n       arrone-cli doctor [--json] [--elevate] [--app sonarr|radarr|prowlarr [--config <config.xml>]]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let wiring = match args.next().as_deref().and_then(|a| a.to_str()) {
+        Some("restart") => return restart(args),
         Some("backup") => return backup(args, false),
         Some("restore") => return backup(args, true),
         Some("doctor") => false,
@@ -165,7 +166,10 @@ fn elevated(app: &arrone_servarr::App) -> Vec<Check> {
 #[cfg(windows)]
 fn read_config(id: &str) -> Result<arrone_servarr::Config, String> {
     let app = arrone_broker_proto::AppId::parse(id).ok_or("unknown app")?;
-    let reply = arrone_platform::ask_broker(&arrone_broker_proto::request(app))?;
+    let reply = arrone_platform::ask_broker(&arrone_broker_proto::request(
+        arrone_broker_proto::Op::Read,
+        app,
+    ))?;
     Ok(arrone_broker_proto::parse_response(&reply)?.into())
 }
 
@@ -194,6 +198,37 @@ fn backup(mut args: impl Iterator<Item = std::ffi::OsString>, restoring: bool) -
                 println!("{level}  {:<16} {}", c.id, c.detail);
             }
             ExitCode::from(u8::from(checks.iter().any(|c| c.level == Level::Fail)))
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(windows)]
+fn run_restart(app: arrone_broker_proto::AppId) -> Result<(), String> {
+    let request = arrone_broker_proto::request(arrone_broker_proto::Op::Restart, app);
+    arrone_broker_proto::parse_response(&arrone_platform::ask_broker(&request)?)?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn run_restart(_: arrone_broker_proto::AppId) -> Result<(), String> {
+    Err("needs Windows".into())
+}
+
+fn restart(mut args: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
+    let app = args
+        .next()
+        .and_then(|a| a.to_str().and_then(arrone_broker_proto::AppId::parse));
+    let (Some(app), None) = (app, args.next()) else {
+        return usage();
+    };
+    match run_restart(app) {
+        Ok(()) => {
+            println!("restarted {}", app.id());
+            ExitCode::SUCCESS
         }
         Err(e) => {
             eprintln!("{e}");

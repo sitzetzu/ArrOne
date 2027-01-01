@@ -9,9 +9,9 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 
 ## State
 - Nothing is merged; `main` holds only README, LICENSE and `.gitignore`.
-- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor (#8), then the P2c broker (#9), then the P0 spike results (#10), then P3a (#11), P3b (#12), then P3c (#13), then P3d (#14), then P3e.
-- Newest branch: `task/p3e-backup`. Branch the next task from it.
-- Next: P3f (broker write operations).
+- Stacked pull requests, merge in order: #1 Sonarr doctor, #2 Tauri shell, #3 vault/store/logs, #4 plan: wizard, #5 wizard, #6 CI cache, #7 Radarr and Prowlarr, then the P2b monitor (#8), then the P2c broker (#9), then the P0 spike results (#10), then P3a (#11), P3b (#12), then P3c (#13), then P3d (#14), then P3e (#15), then P3f.
+- Newest branch: `task/p3f-broker-restart`. Branch the next task from it.
+- Next: P4b (wizard).
 - Waiting on owner: merge the stacked pull requests; updater signing key for P1c.
 
 ## Sandbox test of PR #8 (2026-12-31, build 7a8619e, passed)
@@ -21,6 +21,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
+- Service restart through the broker (P3f): unit tests only.
 - Broker: UAC prompt and unelevated caller (the sandbox has `EnableLUA` 0; needs the VM).
 - Broker fixes in 7c25343 (missing-broker message, old error cleared): CI only.
 - The "(stale)" label (needs a poll that hangs for over 90 s).

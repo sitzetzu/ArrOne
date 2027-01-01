@@ -29,12 +29,14 @@
 
   const needsAdmin = (code?: string) => /_(CONFIG_UNREADABLE|AUTH_401)$/.test(code ?? "");
 
-  async function readElevated(app: string) {
+  const down = (code?: string) => /^(SONARR|RADARR|PROWLARR)_DOWN$/.test(code ?? "");
+
+  async function elevated(command: "read_elevated" | "restart", app: string) {
     busy = true;
     error = "";
     try {
-      await invoke("read_elevated", { app });
-      await load(false);
+      await invoke(command, { app });
+      await load(command === "restart");
     } catch (e) {
       error = String(e);
     }
@@ -75,8 +77,13 @@
           {#if c.code}<code>{c.code}</code>{/if}
           {#if c.next}<p>{c.next}</p>{/if}
           {#if needsAdmin(c.code)}
-            <button onclick={() => readElevated(c.id.split(".")[0])} disabled={busy}>
+            <button onclick={() => elevated("read_elevated", c.id.split(".")[0])} disabled={busy}>
               Read {c.id.split(".")[0]} config as administrator
+            </button>
+          {/if}
+          {#if down(c.code)}
+            <button onclick={() => elevated("restart", c.id.split(".")[0])} disabled={busy}>
+              Restart {c.id.split(".")[0]} service as administrator
             </button>
           {/if}
         </li>
