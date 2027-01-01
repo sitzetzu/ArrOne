@@ -4,6 +4,7 @@ use arrone_core::{Secret, SecretStore};
 use arrone_provision::{Answers, Machine, Problem, PASSWORD};
 use serde::Serialize;
 use std::path::PathBuf;
+use std::time::Duration;
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Serialize)]
@@ -51,9 +52,10 @@ fn taken_port(id: &str) -> Option<u16> {
     if arrone_servarr::default_config(app).exists() {
         return None;
     }
-    let busy = ["0.0.0.0", "127.0.0.1"]
-        .iter()
-        .any(|ip| std::net::TcpListener::bind((*ip, app.port)).is_err());
+    // Never bind 0.0.0.0: Windows Firewall then asks the user to allow ArrOne.
+    let local = std::net::SocketAddr::from(([127, 0, 0, 1], app.port));
+    let busy = std::net::TcpListener::bind(local).is_err()
+        || std::net::TcpStream::connect_timeout(&local, Duration::from_millis(300)).is_ok();
     busy.then_some(app.port)
 }
 

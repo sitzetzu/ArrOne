@@ -57,6 +57,8 @@ fn main() -> Result<(), String> {
         let reply = answer(&base, request, |op, name| {
             if op == Op::Install {
                 install_app(name)?;
+                // Sonarr's installer leaves config.xml read-only to its service.
+                arrone_platform::grant_local_service(&base.join(name))?;
             }
             arrone_platform::restart_service(name)
         });

@@ -258,6 +258,22 @@ pub fn restart_service(name: &str) -> Result<(), String> {
     }
 }
 
+/// Lets the LocalService account, which the app services run as, change `dir`.
+/// `/L` keeps a link planted there from redirecting the grant.
+pub fn grant_local_service(dir: &std::path::Path) -> Result<(), String> {
+    let icacls = known_folder(&FOLDERID_System)?.join("icacls.exe");
+    let status = std::process::Command::new(icacls)
+        .arg(dir)
+        .args(["/grant", "*S-1-5-19:(OI)(CI)M", "/L", "/Q"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("cannot run icacls.exe: {e}"))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("cannot give the service access to {}", dir.display()))
+}
+
 pub fn program_files() -> Result<PathBuf, String> {
     known_folder(&FOLDERID_ProgramFiles)
 }
