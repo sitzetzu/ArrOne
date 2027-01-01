@@ -5,12 +5,20 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      # Pull requests trade exe size for build time; main keeps the profile in Cargo.toml.
+      CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'push' && 'true' || 'false' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'push' && '1' || '16' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       - run: npm --prefix ui ci
       - run: npm --prefix ui run build
