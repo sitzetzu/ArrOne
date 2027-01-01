@@ -1,7 +1,10 @@
 //! Sonarr 4: read `config.xml` and run read-only health checks.
 
 use arrone_core::{Check, Level, Secret};
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[derive(Debug)]
 pub struct Config {
@@ -55,6 +58,15 @@ impl Config {
         let sep = if base.is_empty() { "" } else { "/" };
         format!("http://{host}:{}{sep}{base}", self.port)
     }
+}
+
+/// Where the Sonarr Windows service keeps its config.
+pub fn default_config() -> PathBuf {
+    std::env::var_os("ProgramData")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "C:\\ProgramData".into())
+        .join("Sonarr")
+        .join("config.xml")
 }
 
 pub fn doctor(config_path: &Path) -> Vec<Check> {

@@ -7,5 +7,5 @@ publish.workspace = true
 
 [dependencies]
 arrone-core.workspace = true
-arrone-sonarr = { path = "../connectors/sonarr" }
+arrone-sonarr.workspace = true
 serde_json.workspace = true
