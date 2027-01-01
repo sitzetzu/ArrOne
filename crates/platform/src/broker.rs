@@ -250,12 +250,18 @@ pub fn restart_service(name: &str) -> Result<(), String> {
             .status()
             .map_err(|e| format!("cannot run net.exe: {e}"))
     };
-    // Fails when the service is already stopped; the start below decides.
-    run("stop")?;
-    match run("start")?.success() {
-        true => Ok(()),
-        false => Err(format!("Windows could not start the {name} service")),
+    // A service that is still starting (an installer starts it) refuses both
+    // verbs for a while, so try again. A failed stop alone means it is stopped.
+    for attempt in 0..15 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        run("stop")?;
+        if run("start")?.success() {
+            return Ok(());
+        }
     }
+    Err(format!("Windows could not start the {name} service"))
 }
 
 /// Lets the LocalService account, which the app services run as, change `dir`.
