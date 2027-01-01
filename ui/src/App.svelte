@@ -1,9 +1,10 @@
 <script lang="ts">
+  import Backup from "./Backup.svelte";
   import Health from "./Health.svelte";
   import Links from "./Links.svelte";
   import Setup from "./Setup.svelte";
 
-  const pages = { health: "Health", links: "Links", setup: "Setup" } as const;
+  const pages = { health: "Health", links: "Links", setup: "Setup", backup: "Backup" } as const;
   let page = $state<keyof typeof pages>("health");
 </script>
 
@@ -16,7 +17,7 @@
   {/each}
 </nav>
 <main>
-  {#if page === "health"}<Health />{:else if page === "links"}<Links />{:else}<Setup />{/if}
+  {#if page === "health"}<Health />{:else if page === "links"}<Links />{:else if page === "setup"}<Setup />{:else}<Backup />{/if}
 </main>
 
 <style>
