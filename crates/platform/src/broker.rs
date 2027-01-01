@@ -16,6 +16,7 @@ use std::{
     path::PathBuf,
     ptr::null_mut,
 };
+use windows_sys::core::GUID;
 use windows_sys::Win32::{
     Foundation::{
         CloseHandle, GetLastError, LocalFree, ERROR_CANCELLED, ERROR_PIPE_CONNECTED, GUID,
