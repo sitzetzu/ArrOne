@@ -20,7 +20,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
-- Installing through the broker (P5a): unit tests only.
+- Installing through the broker (P5a): first sandbox run found Sonarr cannot write its `config.xml`, a false "could not start" (the installer starts the service itself) and a firewall prompt from the port check. All three fixed; retest of install, login, loopback and second-install refusal is open.
 - Broker: UAC prompt and unelevated caller (the sandbox has `EnableLUA` 0; needs the VM).
 - Broker fixes in 7c25343 (missing-broker message, old error cleared): CI only.
 - The "(stale)" label (needs a poll that hangs for over 90 s).
