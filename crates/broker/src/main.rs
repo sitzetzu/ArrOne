@@ -4,7 +4,7 @@
 
 mod install;
 
-use arrone_broker_proto::{Fields, Op, Response};
+use arrone_broker_proto::{AppId, Fields, Op, Response};
 use std::{io::Read, path::Path};
 
 /// Reads `<base>/<app>/config.xml` only if no part of it is a link or junction:
@@ -30,13 +30,31 @@ fn read_real(base: &Path, app: &str) -> Result<String, String> {
     Ok(xml)
 }
 
-/// `act` gets the service name from our own list of apps.
+/// `act` gets the app's name from our own list of apps.
 fn answer(
     base: &Path,
+    programs: &Path,
     request: &[u8],
     act: impl FnOnce(Op, &'static str) -> Result<(), String>,
 ) -> Response {
     let (op, id) = arrone_broker_proto::parse_request(request)?;
+    if id == AppId::Qbittorrent {
+        if op != Op::Install {
+            return Err("qBittorrent can only be installed".into());
+        }
+        if programs.join("qBittorrent/qbittorrent.exe").exists() {
+            return Err("qBittorrent is already installed".into());
+        }
+        act(op, "qBittorrent")?;
+        // Nothing to read: ArrOne configures it without administrator rights.
+        return Ok(Fields {
+            api_key: String::new(),
+            port: 0,
+            bind: String::new(),
+            url_base: String::new(),
+            auth_method: String::new(),
+        });
+    }
     let app = arrone_servarr::app(id.id()).ok_or("unknown app")?;
     // Never over an existing install, not even a half removed one.
     if op == Op::Install && base.join(app.name).exists() {
@@ -63,8 +81,12 @@ fn answer(
 fn main() -> Result<(), String> {
     let pipe = std::env::args().nth(1).ok_or("started without a pipe")?;
     let base = arrone_platform::program_data()?;
+    let programs = arrone_platform::program_files()?;
     arrone_platform::serve_one(&pipe, |request| {
-        let reply = answer(&base, request, |op, name| {
+        let reply = answer(&base, &programs, request, |op, name| {
+            if name == "qBittorrent" {
+                return install_app(name);
+            }
             if op == Op::Install {
                 install_app(name)?;
                 // Sonarr's installer leaves config.xml read-only to its service.
@@ -79,21 +101,30 @@ fn main() -> Result<(), String> {
 #[cfg(windows)]
 fn install_app(name: &str) -> Result<(), String> {
     let staging = arrone_platform::program_files()?.join(r"ArrOne\staging");
-    install::install(name, &staging, |installer| {
-        let status = std::process::Command::new(installer)
-            .args([
+    let run = |installer: &Path| {
+        // qBittorrent ships an NSIS installer, the others Inno Setup.
+        let args: &[&str] = match name {
+            "qBittorrent" => &["/S"],
+            _ => &[
                 "/VERYSILENT",
                 "/SUPPRESSMSGBOXES",
                 "/NORESTART",
                 "/TASKS=windowsService",
-            ])
+            ],
+        };
+        let status = std::process::Command::new(installer)
+            .args(args)
             .status()
             .map_err(|e| format!("cannot start the installer: {e}"))?;
         status
             .success()
             .then_some(())
             .ok_or_else(|| format!("the {name} installer failed ({status})"))
-    })
+    };
+    match name {
+        "qBittorrent" => install::install_qbittorrent(&staging, run),
+        _ => install::install(name, &staging, run),
+    }
 }
 
 #[cfg(not(windows))]
@@ -104,7 +135,7 @@ fn main() {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use arrone_broker_proto::{request, AppId, Op};
+    use arrone_broker_proto::request;
 
     #[test]
     fn reads_the_real_file_and_refuses_links() {
@@ -114,25 +145,30 @@ mod tests {
         std::fs::write(base.join("Sonarr/config.xml"), xml).unwrap();
         let mut restarted = Vec::new();
         let read = request(Op::Read, AppId::Sonarr);
-        let ok = answer(&base, &read, |_, _| panic!("a read changes nothing"));
+        let ok = answer(&base, &base, &read, |_, _| panic!("a read changes nothing"));
         let ok = ok.ok().unwrap();
         assert_eq!((ok.api_key.as_str(), ok.port), ("k", 8989));
         std::os::unix::fs::symlink(base.join("Sonarr"), base.join("Radarr")).unwrap();
         let restart = request(Op::Restart, AppId::Sonarr);
-        let done = answer(&base, &restart, |op, name| {
+        let done = answer(&base, &base, &restart, |op, name| {
             restarted.push((op, name));
             Ok(())
         });
         assert!(done.is_ok());
         assert_eq!(restarted, [(Op::Restart, "Sonarr")]);
         let install = request(Op::Install, AppId::Sonarr);
-        let refused = answer(&base, &install, |_, _| panic!("already there"));
+        let refused = answer(&base, &base, &install, |_, _| panic!("already there"));
         assert!(refused.is_err());
-        assert!(answer(&base, &request(Op::Read, AppId::Radarr), |_, _| Ok(())).is_err());
+        assert!(
+            answer(&base, &base, &request(Op::Read, AppId::Radarr), |_, _| Ok(
+                ()
+            ))
+            .is_err()
+        );
         let prowlarr = base.join("Prowlarr");
         let mut writer = None;
         let install = request(Op::Install, AppId::Prowlarr);
-        let waited = answer(&base, &install, |_, _| {
+        let waited = answer(&base, &base, &install, |_, _| {
             std::fs::create_dir(&prowlarr).unwrap();
             std::fs::write(prowlarr.join("config.xml"), "<Config/>").unwrap();
             let file = prowlarr.join("config.xml");
@@ -144,6 +180,18 @@ mod tests {
         });
         assert!(waited.is_ok(), "a key written late is still read");
         writer.unwrap().join().unwrap();
+        let qbit = request(Op::Install, AppId::Qbittorrent);
+        let mut ran = "";
+        let done = answer(&base, &base, &qbit, |_, name| {
+            ran = name;
+            Ok(())
+        });
+        assert!(done.is_ok() && ran == "qBittorrent");
+        std::fs::create_dir(base.join("qBittorrent")).unwrap();
+        std::fs::write(base.join("qBittorrent/qbittorrent.exe"), "").unwrap();
+        assert!(answer(&base, &base, &qbit, |_, _| panic!("already there")).is_err());
+        let read = request(Op::Read, AppId::Qbittorrent);
+        assert!(answer(&base, &base, &read, |_, _| panic!("nothing to read")).is_err());
         std::fs::remove_dir_all(base).unwrap();
     }
 }

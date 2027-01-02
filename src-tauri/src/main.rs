@@ -52,6 +52,10 @@ fn fetch(op: Op, app: AppId) -> Result<(), String> {
     let reply = arrone_platform::ask_broker(&arrone_broker_proto::request(op, app))?;
     let fields = arrone_broker_proto::parse_response(&reply)?;
     let json = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
+    // qBittorrent has no config to keep.
+    if app == AppId::Qbittorrent {
+        return Ok(());
+    }
     setup::vault()?.set(&cached_name(app.id()), &arrone_core::Secret::new(json))
 }
 
@@ -153,6 +157,62 @@ async fn wire(apply: bool) -> Result<Vec<Check>, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Installs qBittorrent, gives it the login from Setup on loopback only, starts
+/// it with Windows and saves its API key. One UAC prompt.
+fn install_qbittorrent(username: &str, password: &Secret, downloads: &str) -> Result<(), String> {
+    let roaming = std::env::var_os("APPDATA").ok_or("no APPDATA folder")?;
+    let ini = std::path::PathBuf::from(roaming).join("qBittorrent/qBittorrent.ini");
+    if ini.exists() {
+        return Err("qBittorrent already has settings here. Save its API key on Links.".into());
+    }
+    let port = arrone_qbittorrent::DEFAULT_PORT;
+    let local = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let listening =
+        || std::net::TcpStream::connect_timeout(&local, Duration::from_millis(300)).is_ok();
+    // Never send the password to whatever else answers there.
+    if listening() {
+        return Err(format!("another program uses port {port}"));
+    }
+    fetch(Op::Install, AppId::Qbittorrent)?;
+    let exe = start_with_windows()?;
+    arrone_qbittorrent::seed(&ini, username, password, downloads)?;
+    std::process::Command::new(&exe)
+        .spawn()
+        .map_err(|e| format!("cannot start qBittorrent: {e}"))?;
+    for _ in 0..60 {
+        if listening() {
+            let api_key = arrone_qbittorrent::rotate_key(port, username, password)?;
+            let q = QBittorrent { port, api_key };
+            return setup::vault()?.set("qbittorrent", &arrone_qbittorrent::to_saved(&q));
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    Err("qBittorrent did not open its Web UI".into())
+}
+
+/// It is not a service, so it starts when this user signs in.
+#[cfg(windows)]
+fn start_with_windows() -> Result<std::path::PathBuf, String> {
+    let exe = arrone_platform::program_files()?.join(r"qBittorrent\qbittorrent.exe");
+    let system = std::env::var_os("SystemRoot").ok_or("no Windows folder")?;
+    let reg = std::path::PathBuf::from(system).join(r"System32\reg.exe");
+    let status = std::process::Command::new(reg)
+        .args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"])
+        .args(["/v", "qBittorrent", "/f", "/d"])
+        .arg(format!("\"{}\"", exe.display()))
+        .status()
+        .map_err(|e| format!("cannot run reg.exe: {e}"))?;
+    status
+        .success()
+        .then_some(exe)
+        .ok_or_else(|| "cannot set qBittorrent to start with Windows".into())
+}
+
+#[cfg(not(windows))]
+fn start_with_windows() -> Result<std::path::PathBuf, String> {
+    Err("needs Windows".into())
+}
+
 /// Installs an app that is not there yet, then gives it the login from Setup and
 /// makes it loopback only. Two UAC prompts: install, then restart.
 #[tauri::command]
@@ -165,10 +225,17 @@ async fn install(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<
         let password = setup::vault()?
             .secret(arrone_provision::PASSWORD)?
             .ok_or("save Setup first")?;
-        let target = arrone_servarr::app(app.id()).ok_or("unknown app")?;
         let journal = arrone_store::Store::open(&data.join("arrone.db"))?;
         let action = format!("install {}", app.id());
         journal.journal(&action, "running")?;
+        if app == AppId::Qbittorrent {
+            let done = install_qbittorrent(&setup.username, &password, &setup.downloads);
+            let state = if done.is_ok() { "committed" } else { "failed" };
+            journal.journal(&action, state)?;
+            monitor.refresh();
+            return done;
+        }
+        let target = arrone_servarr::app(app.id()).ok_or("unknown app")?;
         let was_there = arrone_servarr::default_config(target).exists();
         let installed = fetch(Op::Install, app);
         let state = if installed.is_ok() {
