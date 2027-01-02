@@ -280,6 +280,40 @@ pub fn grant_local_service(dir: &std::path::Path) -> Result<(), String> {
         .ok_or_else(|| format!("cannot give the service access to {}", dir.display()))
 }
 
+/// Leaves `dir` and what is in it to SYSTEM and administrators.
+pub fn restrict_to_admins(dir: &std::path::Path) -> Result<(), String> {
+    let icacls = known_folder(&FOLDERID_System)?.join("icacls.exe");
+    let status = std::process::Command::new(icacls)
+        .arg(dir)
+        .args(["/inheritance:r", "/grant:r"])
+        .args(["*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "/L", "/Q"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("cannot run icacls.exe: {e}"))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("cannot protect {}", dir.display()))
+}
+
+/// Unpacks one named file of a zip into `to`, with Windows' own `tar.exe`.
+pub fn unzip(zip: &std::path::Path, to: &std::path::Path, file: &str) -> Result<(), String> {
+    let tar = known_folder(&FOLDERID_System)?.join("tar.exe");
+    let status = std::process::Command::new(tar)
+        .arg("-xf")
+        .arg(zip)
+        .arg("-C")
+        .arg(to)
+        .arg(file)
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("cannot run tar.exe: {e}"))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("cannot unpack {file}"))
+}
+
 pub fn program_files() -> Result<PathBuf, String> {
     known_folder(&FOLDERID_ProgramFiles)
 }

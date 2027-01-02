@@ -9,7 +9,8 @@ pub use dpapi::Dpapi;
 mod broker;
 #[cfg(windows)]
 pub use broker::{
-    ask_broker, grant_local_service, program_data, program_files, restart_service, serve_one,
+    ask_broker, grant_local_service, program_data, program_files, restart_service,
+    restrict_to_admins, serve_one, unzip,
 };
 
 mod logging;

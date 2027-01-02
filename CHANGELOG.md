@@ -25,3 +25,4 @@ Only entries that affect later updates or fixes (rule: `docs/PLAN.md` section 12
 - Setup installs Sonarr, Radarr and Prowlarr (latest GitHub release, checked against its SHA-256, service as LocalService, which gets Modify on that app's `ProgramData` folder), then sets the login and loopback only. Broker protocol 3.
 - Setup installs qBittorrent 5.3.2 (pinned SHA-256), with a loopback Web UI login, autostart for the signed-in user and a saved API key. Broker protocol 4.
 - Setup installs Jellyfin 12.4 (pinned SHA-256), finishes its first setup with the Setup login, saves an API key as `jellyfin` and makes it loopback only. Broker protocol 5.
+- Setup installs Bazarr from the 1.17 zip winget uses (pinned SHA-256) into `C:\Program Files\Bazarr`, not its default `C:\Bazarr` that any user can change. `ProgramData\Bazarr` is limited to administrators; Setup login, loopback only, API key saved as `bazarr`. Broker protocol 6.

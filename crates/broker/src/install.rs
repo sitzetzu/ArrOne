@@ -1,5 +1,5 @@
 //! Installs an app: the Servarr apps from their latest GitHub release,
-//! qBittorrent and Jellyfin from pinned releases. The caller only names the app: address,
+//! qBittorrent, Jellyfin and Bazarr from pinned releases. The caller only names the app: address,
 //! file and arguments are all decided here.
 
 use serde_json::Value;
@@ -142,6 +142,20 @@ pub fn install_jellyfin(
         sha256: "52085ad1156450146ffdbda16c783683218bfcf9a6fa70b8232c7b6a36b4a9c6".into(),
     };
     fetch_and_run("Jellyfin", &asset, staging, run)
+}
+
+/// The zip and checksum that winget's `Morpheus.Bazarr` 1.17 uses. It holds the
+/// installer; Bazarr updates itself afterwards.
+pub fn install_bazarr(
+    staging: &Path,
+    run: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let asset = Asset {
+        name: "bazarr.zip".into(),
+        url: "https://github.com/bazarr/bazarr.github.io/releases/download/v1.17/bazarr.zip".into(),
+        sha256: "8c2737c492ddfcf9c28ecb8895e3145f9b42f13916ae1bc539151d9faea06373".into(),
+    };
+    fetch_and_run("Bazarr", &asset, staging, run)
 }
 
 #[cfg(test)]

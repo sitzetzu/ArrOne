@@ -23,10 +23,10 @@
 | P5a Install Sonarr, Radarr, Prowlarr | done | `task/p5a-install-servarr` | Claude |
 | P5b Install qBittorrent | done | `task/p5b-qbittorrent` | Claude |
 | P5c Install Jellyfin | done | `task/p5c-bazarr-jellyfin` | Claude |
-| P5d Install Bazarr | open (its releases offer only a source zip) | | |
+| P5d Install Bazarr | in review | `task/p5d-bazarr` | Claude |
 
-Next: P5d (install Bazarr). P1c waits for the key.
+Next: P4c (indexers, subtitles, per-app password, adopt choice). All six apps install. P1c waits for the key.
 Blocked: P1c until the owner adds the updater signing key as an environment secret.
 
-Notes: The wizard saves to `setup.json` and the vault; nothing installs from them yet. Passphrase export comes with backup (P3). Sonarr started by hand raises a Windows Firewall prompt: provisioning must set loopback bind or a rule.
+Notes: The wizard saves to `setup.json` and the vault; the Install buttons use them. Passphrase export comes with backup (P3). Sonarr started by hand raises a Windows Firewall prompt: provisioning must set loopback bind or a rule.
 the `Connector` trait (PLAN section 1) is added with the first non-Servarr connector. `rust-toolchain.toml` pins 1.100.1.
