@@ -40,8 +40,8 @@ use windows_sys::Win32::{
     },
     UI::{
         Shell::{
-            FOLDERID_ProgramData, FOLDERID_System, SHGetKnownFolderPath, ShellExecuteExW,
-            SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+            FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_System, SHGetKnownFolderPath,
+            ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
         },
         WindowsAndMessaging::SW_HIDE,
     },
@@ -250,12 +250,38 @@ pub fn restart_service(name: &str) -> Result<(), String> {
             .status()
             .map_err(|e| format!("cannot run net.exe: {e}"))
     };
-    // Fails when the service is already stopped; the start below decides.
-    run("stop")?;
-    match run("start")?.success() {
-        true => Ok(()),
-        false => Err(format!("Windows could not start the {name} service")),
+    // A service that is still starting (an installer starts it) refuses both
+    // verbs for a while, so try again. A failed stop alone means it is stopped.
+    for attempt in 0..15 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        run("stop")?;
+        if run("start")?.success() {
+            return Ok(());
+        }
     }
+    Err(format!("Windows could not start the {name} service"))
+}
+
+/// Lets the LocalService account, which the app services run as, change `dir`.
+/// `/L` keeps a link planted there from redirecting the grant.
+pub fn grant_local_service(dir: &std::path::Path) -> Result<(), String> {
+    let icacls = known_folder(&FOLDERID_System)?.join("icacls.exe");
+    let status = std::process::Command::new(icacls)
+        .arg(dir)
+        .args(["/grant", "*S-1-5-19:(OI)(CI)M", "/L", "/Q"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("cannot run icacls.exe: {e}"))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("cannot give the service access to {}", dir.display()))
+}
+
+pub fn program_files() -> Result<PathBuf, String> {
+    known_folder(&FOLDERID_ProgramFiles)
 }
 
 fn known_folder(id: &GUID) -> Result<PathBuf, String> {

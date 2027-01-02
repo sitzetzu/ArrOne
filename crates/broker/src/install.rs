@@ -1,0 +1,136 @@
+//! Installs an app from its project's latest GitHub release. The caller only
+//! names the app: address, file and arguments are all decided here.
+
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    io::{Read, Write},
+    path::Path,
+    time::Duration,
+};
+
+/// The installer in a release: its name, address and SHA-256.
+#[derive(Debug, PartialEq)]
+struct Asset {
+    name: String,
+    url: String,
+    sha256: String,
+}
+
+fn asset(app: &str, release: &Value) -> Result<Asset, String> {
+    let ours = format!("https://github.com/{app}/{app}/releases/download/");
+    release["assets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(|a| {
+            let name = a["name"].as_str()?;
+            let url = a["browser_download_url"].as_str()?;
+            let sha256 = a["digest"].as_str()?.strip_prefix("sha256:")?;
+            let plain = name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c));
+            (plain
+                && name.starts_with(&format!("{app}."))
+                && name.ends_with("x64-installer.exe")
+                && url.starts_with(&ours))
+            .then(|| Asset {
+                name: name.into(),
+                url: url.into(),
+                sha256: sha256.to_lowercase(),
+            })
+        })
+        .ok_or_else(|| format!("the latest {app} release has no installer with a checksum"))
+}
+
+/// Copies to `file` and fails unless the content has the expected SHA-256.
+fn save_checked(mut from: impl Read, file: &Path, sha256: &str) -> Result<(), String> {
+    let text = |e: std::io::Error| e.to_string();
+    let mut out = std::fs::File::create(file).map_err(text)?;
+    let mut hash = Sha256::new();
+    let mut buf = vec![0; 64 * 1024];
+    loop {
+        let n = from.read(&mut buf).map_err(text)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+        out.write_all(&buf[..n]).map_err(text)?;
+    }
+    let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if got != sha256 {
+        drop(out);
+        let _ = std::fs::remove_file(file);
+        return Err("the download does not match its checksum".into());
+    }
+    Ok(())
+}
+
+/// `staging` must be writable by administrators only.
+pub fn install(
+    app: &str,
+    staging: &Path,
+    run: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let text = |e: ureq::Error| format!("cannot download {app}: {e}");
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .https_only(true)
+        .user_agent("ArrOne")
+        .timeout_global(Some(Duration::from_secs(900)))
+        .build()
+        .into();
+    let release: Value = agent
+        .get(format!(
+            "https://api.github.com/repos/{app}/{app}/releases/latest"
+        ))
+        .call()
+        .map_err(text)?
+        .body_mut()
+        .read_json()
+        .map_err(text)?;
+    let asset = asset(app, &release)?;
+    std::fs::create_dir_all(staging).map_err(|e| e.to_string())?;
+    let file = staging.join(&asset.name);
+    let mut reply = agent.get(&asset.url).call().map_err(text)?;
+    save_checked(reply.body_mut().as_reader(), &file, &asset.sha256)?;
+    let done = run(&file);
+    let _ = std::fs::remove_file(&file);
+    done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn takes_only_our_installer_with_a_checksum() {
+        let good = json!({"name": "Sonarr.main.4.win-x64-installer.exe", "digest": "sha256:AB",
+            "browser_download_url": "https://github.com/Sonarr/Sonarr/releases/download/v4/s.exe"});
+        let release = |change: (&str, &str)| {
+            let mut a = good.clone();
+            a[change.0] = change.1.into();
+            json!({ "assets": [a] })
+        };
+        let found = asset("Sonarr", &json!({ "assets": [good] })).unwrap();
+        assert_eq!(found.sha256, "ab");
+        for bad in [
+            ("digest", ""),
+            ("browser_download_url", "https://example.com/s.exe"),
+            ("name", "..\\Sonarr.x64-installer.exe"),
+            ("name", "Sonarr.main.4.win-x64.zip"),
+        ] {
+            assert!(asset("Sonarr", &release(bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_checksum_leaves_no_file() {
+        let file = std::env::temp_dir().join(format!("arrone-sum-{}", std::process::id()));
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(save_checked(&b"abd"[..], &file, abc).is_err());
+        assert!(!file.exists());
+        save_checked(&b"abc"[..], &file, abc).unwrap();
+        std::fs::remove_file(file).unwrap();
+    }
+}

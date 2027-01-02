@@ -9,6 +9,8 @@ publish.workspace = true
 arrone-broker-proto.workspace = true
 arrone-servarr.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+ureq = { workspace = true, features = ["rustls"] }
 
 [target.'cfg(windows)'.dependencies]
 arrone-platform.workspace = true

@@ -1,8 +1,10 @@
 //! Sonarr, Radarr and Prowlarr share one config format and API: read-only health checks.
 
 mod backup;
+mod secure;
 mod wire;
 pub use backup::backup;
+pub use secure::secure;
 pub use wire::wire;
 
 use arrone_broker_proto::Fields;

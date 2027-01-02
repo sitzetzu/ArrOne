@@ -23,6 +23,7 @@ arrone-servarr = { path = "crates/connectors/servarr" }
 arrone-qbittorrent = { path = "crates/connectors/qbittorrent" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 ureq = { version = "3", default-features = false, features = ["json"] }
 roxmltree = "0.21"
 

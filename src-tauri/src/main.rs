@@ -153,6 +153,55 @@ async fn wire(apply: bool) -> Result<Vec<Check>, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Installs an app that is not there yet, then gives it the login from Setup and
+/// makes it loopback only. Two UAC prompts: install, then restart.
+#[tauri::command]
+async fn install(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<(), String> {
+    let monitor = Arc::clone(&monitor);
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = arrone_platform::data_dir()?;
+        // Everything the second half needs, before anything is installed.
+        let setup = arrone_provision::saved(&data.join("setup.json"))?.ok_or("save Setup first")?;
+        let password = setup::vault()?
+            .secret(arrone_provision::PASSWORD)?
+            .ok_or("save Setup first")?;
+        let target = arrone_servarr::app(app.id()).ok_or("unknown app")?;
+        let journal = arrone_store::Store::open(&data.join("arrone.db"))?;
+        let action = format!("install {}", app.id());
+        journal.journal(&action, "running")?;
+        let was_there = arrone_servarr::default_config(target).exists();
+        let installed = fetch(Op::Install, app);
+        let state = if installed.is_ok() {
+            "committed"
+        } else {
+            "failed"
+        };
+        journal.journal(&action, state)?;
+        installed.map_err(|e| {
+            // A half finished install listens with no login.
+            if !was_there && arrone_servarr::default_config(target).exists() {
+                let name = target.name;
+                format!("installed, but not secured: {e}. Set a login in {name} now.")
+            } else {
+                e
+            }
+        })?;
+        config(target)
+            .and_then(|c| arrone_servarr::secure(target, &c, &setup.username, &password))
+            .and_then(|()| fetch(Op::Restart, app))
+            .map_err(|e| {
+                format!(
+                    "installed, but not secured: {e}. Set a login in {} now.",
+                    target.name
+                )
+            })?;
+        monitor.refresh();
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Shows a UAC prompt, so only a click may call this; the monitor never does.
 #[tauri::command]
 async fn read_elevated(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<(), String> {
@@ -194,6 +243,7 @@ fn main() {
             health,
             read_elevated,
             restart,
+            install,
             wire,
             qbittorrent_save,
             backup,
