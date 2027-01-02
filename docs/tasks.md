@@ -20,7 +20,7 @@
 | P4a Setup wizard: inputs and validation (PLAN section 6) | done | `task/p4a-setup-wizard` (on top of PR #4) | Claude |
 | P4b Wizard: folder picker, port check | done | `task/p4b-picker-ports` | Claude |
 | P4c Wizard: indexers, subtitles, VPN, per-app password, adopt choice | open (waits for P5, which uses them) | | |
-| P5a Install Sonarr, Radarr, Prowlarr | in review | `task/p5a-install-servarr` | Claude |
+| P5a Install Sonarr, Radarr, Prowlarr | done | `task/p5a-install-servarr` | Claude |
 | P5b Install qBittorrent, Bazarr, Jellyfin | open | | |
 
 Next: P5b (install qBittorrent, Bazarr, Jellyfin). P1c waits for the key.
