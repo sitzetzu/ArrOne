@@ -21,8 +21,8 @@
 | P4b Wizard: folder picker, port check | done | `task/p4b-picker-ports` | Claude |
 | P4c Wizard: indexers, subtitles, VPN, per-app password, adopt choice | open (waits for P5, which uses them) | | |
 | P5a Install Sonarr, Radarr, Prowlarr | done | `task/p5a-install-servarr` | Claude |
-| P5b Install qBittorrent | merged, sandbox test through ArrOne open | `task/p5b-qbittorrent` | Claude |
-| P5c Install Jellyfin | in review | `task/p5c-bazarr-jellyfin` | Claude |
+| P5b Install qBittorrent | done | `task/p5b-qbittorrent` | Claude |
+| P5c Install Jellyfin | done | `task/p5c-bazarr-jellyfin` | Claude |
 | P5d Install Bazarr | open (its releases offer only a source zip) | | |
 
 Next: P5d (install Bazarr). P1c waits for the key.

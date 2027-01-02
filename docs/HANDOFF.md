@@ -21,8 +21,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
-- Installing Jellyfin through ArrOne (P5c): unit tests only. Installer, setup API, loopback binding and restart were probed by hand in the sandbox.
-- Installing qBittorrent through ArrOne (P5b): unit tests only. Installer flags, ini format and key rotation were probed by hand in the sandbox.
+- Installing qBittorrent and Jellyfin (P5b, P5c): UAC prompt (sandbox has none). Sandbox passed on 2027-01-02: loopback only, Setup login works, qBittorrent autostart set, no plain password, empty staging, journal rows.
 - Installing through the broker (P5a): the UAC prompts (sandbox has none). Sandbox passed on 2027-01-02: all three services as LocalService, login set, loopback only, empty staging, no plain password in the data folder, journal rows, second install refused, no firewall prompt.
 - Broker: UAC prompt and unelevated caller (the sandbox has `EnableLUA` 0; needs the VM).
 - Broker fixes in 7c25343 (missing-broker message, old error cleared): CI only.
