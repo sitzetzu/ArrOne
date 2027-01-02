@@ -68,7 +68,7 @@
   }
 
   // Only these can be installed so far.
-  const installable = ["qbittorrent", "sonarr", "radarr", "prowlarr"];
+  const installable = ["qbittorrent", "sonarr", "radarr", "prowlarr", "jellyfin"];
   let installed = $state<string[]>([]);
 
   function install(app: string) {

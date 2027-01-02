@@ -1,5 +1,5 @@
 //! Installs an app: the Servarr apps from their latest GitHub release,
-//! qBittorrent from a pinned release. The caller only names the app: address,
+//! qBittorrent and Jellyfin from pinned releases. The caller only names the app: address,
 //! file and arguments are all decided here.
 
 use serde_json::Value;
@@ -126,6 +126,22 @@ pub fn install_qbittorrent(
         sha256: "be11da32eeaedba833c0c05a01f763f0528c41afd020addfdf0f5c9b8d2f0984".into(),
     };
     fetch_and_run("qBittorrent", &asset, staging, run)
+}
+
+/// Pinned for the same reason. Jellyfin publishes no checksum at all: this one
+/// is of the file repo.jellyfin.org served on 2027-01-02.
+pub fn install_jellyfin(
+    staging: &Path,
+    run: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let asset = Asset {
+        name: "jellyfin_12.4_windows-x64.exe".into(),
+        url: "https://repo.jellyfin.org/files/server/windows/stable/v12.4/amd64/\
+              jellyfin_12.4_windows-x64.exe"
+            .into(),
+        sha256: "52085ad1156450146ffdbda16c783683218bfcf9a6fa70b8232c7b6a36b4a9c6".into(),
+    };
+    fetch_and_run("Jellyfin", &asset, staging, run)
 }
 
 #[cfg(test)]

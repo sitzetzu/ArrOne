@@ -52,8 +52,8 @@ fn fetch(op: Op, app: AppId) -> Result<(), String> {
     let reply = arrone_platform::ask_broker(&arrone_broker_proto::request(op, app))?;
     let fields = arrone_broker_proto::parse_response(&reply)?;
     let json = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
-    // qBittorrent has no config to keep.
-    if app == AppId::Qbittorrent {
+    // qBittorrent and Jellyfin have no config to keep.
+    if matches!(app, AppId::Qbittorrent | AppId::Jellyfin) {
         return Ok(());
     }
     setup::vault()?.set(&cached_name(app.id()), &arrone_core::Secret::new(json))
@@ -213,6 +213,25 @@ fn start_with_windows() -> Result<std::path::PathBuf, String> {
     Err("needs Windows".into())
 }
 
+/// Installs Jellyfin, gives it the login from Setup, saves an API key and makes
+/// it loopback only. One UAC prompt.
+fn install_jellyfin(username: &str, password: &Secret) -> Result<(), String> {
+    let port = arrone_jellyfin::DEFAULT_PORT;
+    let local = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    // Never send the password to whatever else answers there.
+    if std::net::TcpStream::connect_timeout(&local, Duration::from_millis(300)).is_ok() {
+        return Err(format!("another program uses port {port}"));
+    }
+    fetch(Op::Install, AppId::Jellyfin)?;
+    arrone_jellyfin::set_up(port, username, password, |key| {
+        setup::vault()?.set("jellyfin", key)
+    })
+    .map_err(|e| {
+        // Until its setup is done, anyone who reaches it can claim it.
+        format!("installed, but not secured: {e}. Finish setup at http://127.0.0.1:{port} now.")
+    })
+}
+
 /// Installs an app that is not there yet, then gives it the login from Setup and
 /// makes it loopback only. Two UAC prompts: install, then restart.
 #[tauri::command]
@@ -228,8 +247,11 @@ async fn install(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<
         let journal = arrone_store::Store::open(&data.join("arrone.db"))?;
         let action = format!("install {}", app.id());
         journal.journal(&action, "running")?;
-        if app == AppId::Qbittorrent {
-            let done = install_qbittorrent(&setup.username, &password, &setup.downloads);
+        if matches!(app, AppId::Qbittorrent | AppId::Jellyfin) {
+            let done = match app {
+                AppId::Jellyfin => install_jellyfin(&setup.username, &password),
+                _ => install_qbittorrent(&setup.username, &password, &setup.downloads),
+            };
             let state = if done.is_ok() { "committed" } else { "failed" };
             journal.journal(&action, state)?;
             monitor.refresh();

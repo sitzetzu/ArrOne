@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// A closed list: the caller can never name a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -14,6 +14,8 @@ pub enum AppId {
     Prowlarr,
     /// Can only be installed: it is no service and has no config to read.
     Qbittorrent,
+    /// Install only too: ArrOne sets it up over its own API.
+    Jellyfin,
 }
 
 impl AppId {
@@ -27,6 +29,7 @@ impl AppId {
             Self::Radarr => "radarr",
             Self::Prowlarr => "prowlarr",
             Self::Qbittorrent => "qbittorrent",
+            Self::Jellyfin => "jellyfin",
         }
     }
 }
@@ -95,10 +98,10 @@ mod tests {
         );
         assert_eq!(AppId::parse("sonarr"), Some(AppId::Sonarr));
         for bad in [
-            r#"{"version":3,"op":"read","app":"sonarr"}"#,
-            r#"{"version":4,"op":"read","app":"..\\x"}"#,
-            r#"{"version":4,"op":"read","app":"sonarr","path":"c"}"#,
-            r#"{"version":4,"op":"delete","app":"sonarr"}"#,
+            r#"{"version":4,"op":"read","app":"sonarr"}"#,
+            r#"{"version":5,"op":"read","app":"..\\x"}"#,
+            r#"{"version":5,"op":"read","app":"sonarr","path":"c"}"#,
+            r#"{"version":5,"op":"delete","app":"sonarr"}"#,
         ] {
             assert!(parse_request(bad.as_bytes()).is_err(), "{bad}");
         }
