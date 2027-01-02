@@ -1,5 +1,6 @@
-//! Installs an app from its project's latest GitHub release. The caller only
-//! names the app: address, file and arguments are all decided here.
+//! Installs an app: the Servarr apps from their latest GitHub release,
+//! qBittorrent from a pinned release. The caller only names the app: address,
+//! file and arguments are all decided here.
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -66,20 +67,39 @@ fn save_checked(mut from: impl Read, file: &Path, sha256: &str) -> Result<(), St
     Ok(())
 }
 
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .https_only(true)
+        .user_agent("ArrOne")
+        .timeout_global(Some(Duration::from_secs(900)))
+        .build()
+        .into()
+}
+
 /// `staging` must be writable by administrators only.
+fn fetch_and_run(
+    app: &str,
+    asset: &Asset,
+    staging: &Path,
+    run: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let text = |e: ureq::Error| format!("cannot download {app}: {e}");
+    std::fs::create_dir_all(staging).map_err(|e| e.to_string())?;
+    let file = staging.join(&asset.name);
+    let mut reply = agent().get(&asset.url).call().map_err(text)?;
+    save_checked(reply.body_mut().as_reader(), &file, &asset.sha256)?;
+    let done = run(&file);
+    let _ = std::fs::remove_file(&file);
+    done
+}
+
 pub fn install(
     app: &str,
     staging: &Path,
     run: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let text = |e: ureq::Error| format!("cannot download {app}: {e}");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(true)
-        .user_agent("ArrOne")
-        .timeout_global(Some(Duration::from_secs(900)))
-        .build()
-        .into();
-    let release: Value = agent
+    let release: Value = agent()
         .get(format!(
             "https://api.github.com/repos/{app}/{app}/releases/latest"
         ))
@@ -88,14 +108,24 @@ pub fn install(
         .body_mut()
         .read_json()
         .map_err(text)?;
-    let asset = asset(app, &release)?;
-    std::fs::create_dir_all(staging).map_err(|e| e.to_string())?;
-    let file = staging.join(&asset.name);
-    let mut reply = agent.get(&asset.url).call().map_err(text)?;
-    save_checked(reply.body_mut().as_reader(), &file, &asset.sha256)?;
-    let done = run(&file);
-    let _ = std::fs::remove_file(&file);
-    done
+    fetch_and_run(app, &asset(app, &release)?, staging, run)
+}
+
+/// qBittorrent publishes no machine readable checksum, so the version and the
+/// SHA-256 from qbittorrent.org/download are pinned.
+/// shortcut: a new release needs a new ArrOne, until there is a signed catalog.
+pub fn install_qbittorrent(
+    staging: &Path,
+    run: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let asset = Asset {
+        name: "qbittorrent_5.3.2_x64_setup.exe".into(),
+        url: "https://sourceforge.net/projects/qbittorrent/files/qbittorrent-win32/\
+              qbittorrent-5.3.2/qbittorrent_5.3.2_x64_setup.exe/download"
+            .into(),
+        sha256: "be11da32eeaedba833c0c05a01f763f0528c41afd020addfdf0f5c9b8d2f0984".into(),
+    };
+    fetch_and_run("qBittorrent", &asset, staging, run)
 }
 
 #[cfg(test)]

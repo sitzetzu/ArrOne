@@ -1,6 +1,9 @@
 //! qBittorrent 5.2+ on this PC, reached with its API key.
 
+mod setup;
+
 use arrone_core::{Check, Level, QBittorrent, Result, Secret};
+pub use setup::{rotate_key, seed};
 use std::time::Duration;
 
 pub const DEFAULT_PORT: u16 = 8080;

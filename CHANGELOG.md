@@ -23,3 +23,4 @@ Only entries that affect later updates or fixes (rule: `docs/PLAN.md` section 12
 - Broker protocol 2: requests carry `op` (`read`, `restart`); app and broker must be the same version.
 - Setup: folder dialog, and a check that the ports of not-yet-installed Sonarr, Radarr and Prowlarr are free.
 - Setup installs Sonarr, Radarr and Prowlarr (latest GitHub release, checked against its SHA-256, service as LocalService, which gets Modify on that app's `ProgramData` folder), then sets the login and loopback only. Broker protocol 3.
+- Setup installs qBittorrent 5.3.2 (pinned SHA-256), with a loopback Web UI login, autostart for the signed-in user and a saved API key. Broker protocol 4.
