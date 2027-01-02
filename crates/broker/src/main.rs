@@ -38,15 +38,30 @@ fn answer(
     act: impl FnOnce(Op, &'static str) -> Result<(), String>,
 ) -> Response {
     let (op, id) = arrone_broker_proto::parse_request(request)?;
-    if id == AppId::Qbittorrent {
+    // These have no config to read: ArrOne sets them up without administrator
+    // rights. The paths show that one is already there.
+    let other = match id {
+        AppId::Qbittorrent => Some((
+            "qBittorrent",
+            vec![programs.join("qBittorrent/qbittorrent.exe")],
+        )),
+        AppId::Jellyfin => Some((
+            "Jellyfin",
+            vec![
+                programs.join("Jellyfin/Server/jellyfin.exe"),
+                base.join("Jellyfin"),
+            ],
+        )),
+        _ => None,
+    };
+    if let Some((name, marks)) = other {
         if op != Op::Install {
-            return Err("qBittorrent can only be installed".into());
+            return Err(format!("{name} can only be installed"));
         }
-        if programs.join("qBittorrent/qbittorrent.exe").exists() {
-            return Err("qBittorrent is already installed".into());
+        if marks.iter().any(|m| m.exists()) {
+            return Err(format!("{name} is already installed"));
         }
-        act(op, "qBittorrent")?;
-        // Nothing to read: ArrOne configures it without administrator rights.
+        act(op, name)?;
         return Ok(Fields {
             api_key: String::new(),
             port: 0,
@@ -84,7 +99,7 @@ fn main() -> Result<(), String> {
     let programs = arrone_platform::program_files()?;
     arrone_platform::serve_one(&pipe, |request| {
         let reply = answer(&base, &programs, request, |op, name| {
-            if name == "qBittorrent" {
+            if name == "qBittorrent" || name == "Jellyfin" {
                 return install_app(name);
             }
             if op == Op::Install {
@@ -102,9 +117,9 @@ fn main() -> Result<(), String> {
 fn install_app(name: &str) -> Result<(), String> {
     let staging = arrone_platform::program_files()?.join(r"ArrOne\staging");
     let run = |installer: &Path| {
-        // qBittorrent ships an NSIS installer, the others Inno Setup.
+        // qBittorrent and Jellyfin ship NSIS installers, the others Inno Setup.
         let args: &[&str] = match name {
-            "qBittorrent" => &["/S"],
+            "qBittorrent" | "Jellyfin" => &["/S"],
             _ => &[
                 "/VERYSILENT",
                 "/SUPPRESSMSGBOXES",
@@ -123,6 +138,7 @@ fn install_app(name: &str) -> Result<(), String> {
     };
     match name {
         "qBittorrent" => install::install_qbittorrent(&staging, run),
+        "Jellyfin" => install::install_jellyfin(&staging, run),
         _ => install::install(name, &staging, run),
     }
 }
@@ -192,6 +208,10 @@ mod tests {
         assert!(answer(&base, &base, &qbit, |_, _| panic!("already there")).is_err());
         let read = request(Op::Read, AppId::Qbittorrent);
         assert!(answer(&base, &base, &read, |_, _| panic!("nothing to read")).is_err());
+        let jellyfin = request(Op::Install, AppId::Jellyfin);
+        assert!(answer(&base, &base, &jellyfin, |_, _| Ok(())).is_ok());
+        std::fs::create_dir(base.join("Jellyfin")).unwrap();
+        assert!(answer(&base, &base, &jellyfin, |_, _| panic!("already there")).is_err());
         std::fs::remove_dir_all(base).unwrap();
     }
 }

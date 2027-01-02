@@ -21,10 +21,11 @@
 | P4b Wizard: folder picker, port check | done | `task/p4b-picker-ports` | Claude |
 | P4c Wizard: indexers, subtitles, VPN, per-app password, adopt choice | open (waits for P5, which uses them) | | |
 | P5a Install Sonarr, Radarr, Prowlarr | done | `task/p5a-install-servarr` | Claude |
-| P5b Install qBittorrent | in review | `task/p5b-qbittorrent` | Claude |
-| P5c Install Bazarr, Jellyfin | open | | |
+| P5b Install qBittorrent | merged, sandbox test through ArrOne open | `task/p5b-qbittorrent` | Claude |
+| P5c Install Jellyfin | in review | `task/p5c-bazarr-jellyfin` | Claude |
+| P5d Install Bazarr | open (its releases offer only a source zip) | | |
 
-Next: P5c (install Bazarr, Jellyfin). P1c waits for the key.
+Next: P5d (install Bazarr). P1c waits for the key.
 Blocked: P1c until the owner adds the updater signing key as an environment secret.
 
 Notes: The wizard saves to `setup.json` and the vault; nothing installs from them yet. Passphrase export comes with backup (P3). Sonarr started by hand raises a Windows Firewall prompt: provisioning must set loopback bind or a rule.

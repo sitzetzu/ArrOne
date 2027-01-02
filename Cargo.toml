@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/vault", "crates/store", "crates/platform", "crates/provision", "crates/broker-proto", "crates/broker", "crates/monitor", "crates/backup", "crates/connectors/servarr", "crates/connectors/qbittorrent", "crates/cli", "src-tauri"]
+members = ["crates/core", "crates/vault", "crates/store", "crates/platform", "crates/provision", "crates/broker-proto", "crates/broker", "crates/monitor", "crates/backup", "crates/connectors/servarr", "crates/connectors/qbittorrent", "crates/connectors/jellyfin", "crates/cli", "src-tauri"]
 resolver = "2"
 
 [workspace.package]
@@ -20,6 +20,7 @@ age = "0.13"
 arrone-store = { path = "crates/store" }
 tracing = "0.1"
 arrone-servarr = { path = "crates/connectors/servarr" }
+arrone-jellyfin = { path = "crates/connectors/jellyfin" }
 arrone-qbittorrent = { path = "crates/connectors/qbittorrent" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
