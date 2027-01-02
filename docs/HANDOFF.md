@@ -1,4 +1,4 @@
-# Handoff (2027-01-01)
+# Handoff (2027-01-02)
 
 `docs/PLAN.md` is the source of truth, `docs/tasks.md` the task list. This file is the state they do not hold. Rewrite it, do not append.
 
@@ -8,13 +8,14 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 ```
 
 ## State
-- Pull requests #1 to #16 are merged into `main` (2027-01-01). Branch the next task from `main`.
-- Pull requests #17 to #19 merged too. #20 (P5b) merged too. Open: `task/p5c-bazarr-jellyfin`.
-- #21 (P5c) merged too. Open: `task/p5d-bazarr`.
-- Next: P4c.
+- Merged into `main`: pull requests #1 to #21.
+- Open: #22 (`task/p5d-bazarr`, install Bazarr). CI passed (run 53241642228), not merged, not tested through ArrOne. This file is newest on that branch.
+- First: owner downloads `arrone-windows-x64` from the newest #22 run into `D:\Downloads`; test Install bazarr in the sandbox (folder ACLs, login, loopback, second install refused), then merge.
+- Then: P4c (indexers, subtitles, per-app password, adopt choice). Branch from `main`.
+- Setup installs all six apps. qBittorrent, Jellyfin and Bazarr are pinned by SHA-256 in `crates/broker/src/install.rs`; a newer release needs a new ArrOne.
 - Bazarr's service runs as `LocalSystem` (its installer); ArrOne protects its folders, not the account.
-- Owner, 2027-01-02: ArrOne stays unsigned during tests; sign before it is given to others.
-- Waiting on owner: updater signing key for P1c.
+- Owner, 2027-01-02: ArrOne stays unsigned during tests; sign before it is given to others (SignPath Foundation suggested; apply weeks ahead).
+- Waiting on owner: updater signing key for P1c; P3g (broker would take a folder path).
 
 ## Sandbox test of PR #8 (2026-12-31, build 7a8619e, passed)
 - Clean Windows: CLI runs without the Visual C++ runtime; installer and window work; no app errors.
@@ -31,6 +32,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - The "(stale)" label (needs a poll that hangs for over 90 s).
 
 ## Sandbox notes
+- The agent stops answering after hours idle: stop the sandbox when done. Downloads can fail in the first seconds after boot (DNS).
 - P3a and P3b passed with real Sonarr, Radarr and Prowlarr: preview, apply, second run unchanged, journal rows correct, no API keys in the data folder.
 - P3c passed with real qBittorrent 5.3.2, Sonarr and Radarr: CLI and Links page (save, preview, apply, second run unchanged), wrong key gives `QBITTORRENT_AUTH_401`, no key in the data folder. Radarr may warn it cannot see the qBittorrent download folder; wiring is not affected.
 - P3d passed with real Sonarr and Radarr (CLI and Links page): preview creates nothing, apply creates the folder and adds it, second run unchanged. Tested with folders on C:; another drive and a folder the service account cannot write are not tested.
