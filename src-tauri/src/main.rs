@@ -169,6 +169,7 @@ async fn install(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<
         let journal = arrone_store::Store::open(&data.join("arrone.db"))?;
         let action = format!("install {}", app.id());
         journal.journal(&action, "running")?;
+        let was_there = arrone_servarr::default_config(target).exists();
         let installed = fetch(Op::Install, app);
         let state = if installed.is_ok() {
             "committed"
@@ -176,7 +177,15 @@ async fn install(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<
             "failed"
         };
         journal.journal(&action, state)?;
-        installed?;
+        installed.map_err(|e| {
+            // A half finished install listens with no login.
+            if !was_there && arrone_servarr::default_config(target).exists() {
+                let name = target.name;
+                format!("installed, but not secured: {e}. Set a login in {name} now.")
+            } else {
+                e
+            }
+        })?;
         config(target)
             .and_then(|c| arrone_servarr::secure(target, &c, &setup.username, &password))
             .and_then(|()| fetch(Op::Restart, app))

@@ -45,8 +45,18 @@ fn answer(
     if op != Op::Read {
         act(op, app.name)?;
     }
-    let config = arrone_servarr::Config::parse(app, &read_real(base, app.name)?)?;
-    Ok(Fields::from(config))
+    // A new install writes its API key some seconds after the service starts.
+    let mut tries = if op == Op::Install { 60 } else { 1 };
+    loop {
+        let read =
+            read_real(base, app.name).and_then(|xml| arrone_servarr::Config::parse(app, &xml));
+        tries -= 1;
+        match read {
+            Ok(config) => return Ok(Fields::from(config)),
+            Err(e) if tries == 0 => return Err(e),
+            Err(_) => std::thread::sleep(std::time::Duration::from_secs(2)),
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -119,6 +129,21 @@ mod tests {
         let refused = answer(&base, &install, |_, _| panic!("already there"));
         assert!(refused.is_err());
         assert!(answer(&base, &request(Op::Read, AppId::Radarr), |_, _| Ok(())).is_err());
+        let prowlarr = base.join("Prowlarr");
+        let mut writer = None;
+        let install = request(Op::Install, AppId::Prowlarr);
+        let waited = answer(&base, &install, |_, _| {
+            std::fs::create_dir(&prowlarr).unwrap();
+            std::fs::write(prowlarr.join("config.xml"), "<Config/>").unwrap();
+            let file = prowlarr.join("config.xml");
+            writer = Some(std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::fs::write(file, xml).unwrap();
+            }));
+            Ok(())
+        });
+        assert!(waited.is_ok(), "a key written late is still read");
+        writer.unwrap().join().unwrap();
         std::fs::remove_dir_all(base).unwrap();
     }
 }
