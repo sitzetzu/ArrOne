@@ -48,19 +48,19 @@ fn checks(app: &arrone_servarr::App) -> Vec<Check> {
 }
 
 #[cfg(windows)]
-fn fetch(op: Op, app: AppId) -> Result<(), String> {
+fn fetch(op: Op, app: AppId) -> Result<arrone_broker_proto::Fields, String> {
     let reply = arrone_platform::ask_broker(&arrone_broker_proto::request(op, app))?;
     let fields = arrone_broker_proto::parse_response(&reply)?;
     let json = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
-    // qBittorrent and Jellyfin have no config to keep.
-    if matches!(app, AppId::Qbittorrent | AppId::Jellyfin) {
-        return Ok(());
+    // Only the Servarr apps have a config to keep.
+    if arrone_servarr::app(app.id()).is_some() {
+        setup::vault()?.set(&cached_name(app.id()), &arrone_core::Secret::new(json))?;
     }
-    setup::vault()?.set(&cached_name(app.id()), &arrone_core::Secret::new(json))
+    Ok(fields)
 }
 
 #[cfg(not(windows))]
-fn fetch(_: Op, _: AppId) -> Result<(), String> {
+fn fetch(_: Op, _: AppId) -> Result<arrone_broker_proto::Fields, String> {
     Err("needs Windows".into())
 }
 
@@ -232,6 +232,28 @@ fn install_jellyfin(username: &str, password: &Secret) -> Result<(), String> {
     })
 }
 
+/// Installs Bazarr, saves its API key, gives it the login from Setup and makes
+/// it loopback only. One UAC prompt.
+fn install_bazarr(username: &str, password: &Secret) -> Result<(), String> {
+    let port = arrone_bazarr::DEFAULT_PORT;
+    let local = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    // Never send the password to whatever else answers there.
+    if std::net::TcpStream::connect_timeout(&local, Duration::from_millis(300)).is_ok() {
+        return Err(format!("another program uses port {port}"));
+    }
+    let open = |e| {
+        // It starts on all addresses with no login.
+        format!("installed, but not secured: {e}. Set a login at http://127.0.0.1:{port} now.")
+    };
+    let key = match fetch(Op::Install, AppId::Bazarr) {
+        Ok(fields) => Secret::new(fields.api_key),
+        Err(e) if std::net::TcpStream::connect(local).is_ok() => return Err(open(e)),
+        Err(e) => return Err(e),
+    };
+    setup::vault()?.set("bazarr", &key).map_err(open)?;
+    arrone_bazarr::set_up(port, &key, username, password).map_err(open)
+}
+
 /// Installs an app that is not there yet, then gives it the login from Setup and
 /// makes it loopback only. Two UAC prompts: install, then restart.
 #[tauri::command]
@@ -247,8 +269,9 @@ async fn install(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<
         let journal = arrone_store::Store::open(&data.join("arrone.db"))?;
         let action = format!("install {}", app.id());
         journal.journal(&action, "running")?;
-        if matches!(app, AppId::Qbittorrent | AppId::Jellyfin) {
+        if arrone_servarr::app(app.id()).is_none() {
             let done = match app {
+                AppId::Bazarr => install_bazarr(&setup.username, &password),
                 AppId::Jellyfin => install_jellyfin(&setup.username, &password),
                 _ => install_qbittorrent(&setup.username, &password, &setup.downloads),
             };
@@ -259,7 +282,7 @@ async fn install(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<
         }
         let target = arrone_servarr::app(app.id()).ok_or("unknown app")?;
         let was_there = arrone_servarr::default_config(target).exists();
-        let installed = fetch(Op::Install, app);
+        let installed = fetch(Op::Install, app).map(drop);
         let state = if installed.is_ok() {
             "committed"
         } else {
@@ -277,7 +300,7 @@ async fn install(app: AppId, monitor: tauri::State<'_, Arc<Monitor>>) -> Result<
         })?;
         config(target)
             .and_then(|c| arrone_servarr::secure(target, &c, &setup.username, &password))
-            .and_then(|()| fetch(Op::Restart, app))
+            .and_then(|()| fetch(Op::Restart, app).map(drop))
             .map_err(|e| {
                 format!(
                     "installed, but not secured: {e}. Set a login in {} now.",

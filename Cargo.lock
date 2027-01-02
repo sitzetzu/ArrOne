@@ -119,6 +119,7 @@ name = "arrone"
 version = "0.1.0"
 dependencies = [
  "arrone-backup",
+ "arrone-bazarr",
  "arrone-broker-proto",
  "arrone-core",
  "arrone-jellyfin",
@@ -143,6 +144,14 @@ dependencies = [
  "age",
  "arrone-core",
  "serde_json",
+]
+
+[[package]]
+name = "arrone-bazarr"
+version = "0.1.0"
+dependencies = [
+ "arrone-core",
+ "ureq",
 ]
 
 [[package]]

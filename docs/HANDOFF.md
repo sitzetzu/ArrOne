@@ -10,7 +10,9 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 ## State
 - Pull requests #1 to #16 are merged into `main` (2027-01-01). Branch the next task from `main`.
 - Pull requests #17 to #19 merged too. #20 (P5b) merged too. Open: `task/p5c-bazarr-jellyfin`.
-- Next: P5d (install Bazarr).
+- #21 (P5c) merged too. Open: `task/p5d-bazarr`.
+- Next: P4c.
+- Bazarr's service runs as `LocalSystem` (its installer); ArrOne protects its folders, not the account.
 - Owner, 2027-01-02: ArrOne stays unsigned during tests; sign before it is given to others.
 - Waiting on owner: updater signing key for P1c.
 
@@ -21,6 +23,7 @@ Repo sitzetzu/ArrOne. Read CLAUDE.md, docs/HANDOFF.md, docs/PLAN.md, docs/tasks.
 - Sonarr's installer with `/VERYSILENT` creates no service: run `C:\ProgramData\Sonarr\bin\ServiceInstall.exe`, then `Start-Service Sonarr`.
 
 ## Not yet tested
+- Installing Bazarr through ArrOne (P5d): unit tests only. Installer, folder ACLs, login, loopback and restart were probed by hand in the sandbox.
 - Installing qBittorrent and Jellyfin (P5b, P5c): UAC prompt (sandbox has none). Sandbox passed on 2027-01-02: loopback only, Setup login works, qBittorrent autostart set, no plain password, empty staging, journal rows.
 - Installing through the broker (P5a): the UAC prompts (sandbox has none). Sandbox passed on 2027-01-02: all three services as LocalService, login set, loopback only, empty staging, no plain password in the data folder, journal rows, second install refused, no firewall prompt.
 - Broker: UAC prompt and unelevated caller (the sandbox has `EnableLUA` 0; needs the VM).

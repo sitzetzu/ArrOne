@@ -7,27 +7,47 @@ mod install;
 use arrone_broker_proto::{AppId, Fields, Op, Response};
 use std::{io::Read, path::Path};
 
-/// Reads `<base>/<app>/config.xml` only if no part of it is a link or junction:
-/// users can create folders in ProgramData, and this process can read anything.
-fn read_real(base: &Path, app: &str) -> Result<String, String> {
+/// Reads `<base>/<file>` only if no part of it is a link or junction: users can
+/// create folders in ProgramData, and this process can read anything.
+fn read_real(base: &Path, file: &str) -> Result<String, String> {
     let text = |e: std::io::Error| e.to_string();
-    let path = base.join(app).join("config.xml");
-    let expected = base
-        .canonicalize()
-        .map_err(text)?
-        .join(app)
-        .join("config.xml");
-    let real = path.canonicalize().map_err(text)?;
-    if !real.as_os_str().eq_ignore_ascii_case(expected.as_os_str()) {
-        return Err("config.xml is reached through a link".into());
+    let expected = base.canonicalize().map_err(text)?.join(file);
+    let real = base.join(file).canonicalize().map_err(text)?;
+    // Windows takes either slash and gives back `\`.
+    let plain = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    if !plain(&real).eq_ignore_ascii_case(&plain(&expected)) {
+        return Err(format!("{file} is reached through a link"));
     }
-    let mut xml = String::new();
+    let mut content = String::new();
     std::fs::File::open(real)
         .map_err(text)?
         .take(64 * 1024)
-        .read_to_string(&mut xml)
+        .read_to_string(&mut content)
         .map_err(text)?;
-    Ok(xml)
+    Ok(content)
+}
+
+/// `apikey` in the `auth` section of Bazarr's `config.yaml`.
+fn bazarr_key(yaml: &str) -> Result<String, String> {
+    yaml.lines()
+        .skip_while(|l| l.trim_end() != "auth:")
+        .skip(1)
+        .take_while(|l| l.starts_with(' '))
+        .find_map(|l| l.trim().strip_prefix("apikey:"))
+        .map(|k| k.trim().trim_matches(['\'', '"']).to_string())
+        .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric()))
+        .ok_or_else(|| "Bazarr has no API key yet".into())
+}
+
+/// A new install writes its API key some seconds after the service starts.
+fn wait_for<T>(mut tries: u32, read: impl Fn() -> Result<T, String>) -> Result<T, String> {
+    loop {
+        tries -= 1;
+        match read() {
+            Err(_) if tries > 0 => std::thread::sleep(std::time::Duration::from_secs(2)),
+            done => return done,
+        }
+    }
 }
 
 /// `act` gets the app's name from our own list of apps.
@@ -62,12 +82,30 @@ fn answer(
             return Err(format!("{name} is already installed"));
         }
         act(op, name)?;
+        return Ok(no_config());
+    }
+    if id == AppId::Bazarr {
+        if op != Op::Install {
+            return Err("Bazarr can only be installed".into());
+        }
+        // Its own installer defaults to the top of the system drive.
+        let old = programs.parent().map(|drive| drive.join("Bazarr"));
+        let marks = [
+            Some(programs.join("Bazarr")),
+            Some(base.join("Bazarr")),
+            old,
+        ];
+        if marks.iter().flatten().any(|m| m.exists()) {
+            return Err("Bazarr is already installed".into());
+        }
+        act(op, "Bazarr")?;
+        let api_key = wait_for(90, || {
+            read_real(base, "Bazarr/config/config.yaml").and_then(|y| bazarr_key(&y))
+        })?;
         return Ok(Fields {
-            api_key: String::new(),
-            port: 0,
-            bind: String::new(),
-            url_base: String::new(),
-            auth_method: String::new(),
+            api_key,
+            port: 6767,
+            ..no_config()
         });
     }
     let app = arrone_servarr::app(id.id()).ok_or("unknown app")?;
@@ -78,17 +116,20 @@ fn answer(
     if op != Op::Read {
         act(op, app.name)?;
     }
-    // A new install writes its API key some seconds after the service starts.
-    let mut tries = if op == Op::Install { 60 } else { 1 };
-    loop {
-        let read =
-            read_real(base, app.name).and_then(|xml| arrone_servarr::Config::parse(app, &xml));
-        tries -= 1;
-        match read {
-            Ok(config) => return Ok(Fields::from(config)),
-            Err(e) if tries == 0 => return Err(e),
-            Err(_) => std::thread::sleep(std::time::Duration::from_secs(2)),
-        }
+    let tries = if op == Op::Install { 60 } else { 1 };
+    wait_for(tries, || {
+        let xml = read_real(base, &format!("{}/config.xml", app.name))?;
+        arrone_servarr::Config::parse(app, &xml).map(Fields::from)
+    })
+}
+
+fn no_config() -> Fields {
+    Fields {
+        api_key: String::new(),
+        port: 0,
+        bind: String::new(),
+        url_base: String::new(),
+        auth_method: String::new(),
     }
 }
 
@@ -101,6 +142,18 @@ fn main() -> Result<(), String> {
         let reply = answer(&base, &programs, request, |op, name| {
             if name == "qBittorrent" || name == "Jellyfin" {
                 return install_app(name);
+            }
+            if name == "Bazarr" {
+                install_app(name)?;
+                // Its API key is there, and it runs as LocalSystem: only
+                // administrators may read or add to its data.
+                let data = base.join(name);
+                wait_for(30, || {
+                    data.is_dir()
+                        .then_some(())
+                        .ok_or_else(|| "Bazarr made no data folder".into())
+                })?;
+                return arrone_platform::restrict_to_admins(&data);
             }
             if op == Op::Install {
                 install_app(name)?;
@@ -118,15 +171,23 @@ fn install_app(name: &str) -> Result<(), String> {
     let staging = arrone_platform::program_files()?.join(r"ArrOne\staging");
     let run = |installer: &Path| {
         // qBittorrent and Jellyfin ship NSIS installers, the others Inno Setup.
-        let args: &[&str] = match name {
-            "qBittorrent" | "Jellyfin" => &["/S"],
-            _ => &[
-                "/VERYSILENT",
-                "/SUPPRESSMSGBOXES",
-                "/NORESTART",
-                "/TASKS=windowsService",
-            ],
+        let mut args: Vec<std::ffi::OsString> = match name {
+            "qBittorrent" | "Jellyfin" => vec!["/S".into()],
+            _ => ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+                .map(Into::into)
+                .into(),
         };
+        match name {
+            "qBittorrent" | "Jellyfin" => {}
+            // By default `C:\Bazarr`, which any user can change while its
+            // service runs as LocalSystem.
+            "Bazarr" => {
+                let mut dir = std::ffi::OsString::from("/DIR=");
+                dir.push(arrone_platform::program_files()?.join("Bazarr"));
+                args.push(dir);
+            }
+            _ => args.push("/TASKS=windowsService".into()),
+        }
         let status = std::process::Command::new(installer)
             .args(args)
             .status()
@@ -136,9 +197,18 @@ fn install_app(name: &str) -> Result<(), String> {
             .then_some(())
             .ok_or_else(|| format!("the {name} installer failed ({status})"))
     };
+    // The zip holds the installer; tar.exe from Windows unpacks it.
+    let unzip_and_run = |zip: &Path| {
+        let exe = staging.join("Bazarr.exe");
+        arrone_platform::unzip(zip, &staging, "Bazarr.exe")?;
+        let done = run(&exe);
+        let _ = std::fs::remove_file(&exe);
+        done
+    };
     match name {
         "qBittorrent" => install::install_qbittorrent(&staging, run),
         "Jellyfin" => install::install_jellyfin(&staging, run),
+        "Bazarr" => install::install_bazarr(&staging, unzip_and_run),
         _ => install::install(name, &staging, run),
     }
 }
@@ -212,6 +282,15 @@ mod tests {
         assert!(answer(&base, &base, &jellyfin, |_, _| Ok(())).is_ok());
         std::fs::create_dir(base.join("Jellyfin")).unwrap();
         assert!(answer(&base, &base, &jellyfin, |_, _| panic!("already there")).is_err());
+        let bazarr = request(Op::Install, AppId::Bazarr);
+        let waited = answer(&base, &base, &bazarr, |_, _| {
+            std::fs::create_dir_all(base.join("Bazarr/config")).unwrap();
+            let yaml = "addic7ed:\n  apikey: no\nauth:\n  apikey: 'abc123'\n  type: null\n";
+            std::fs::write(base.join("Bazarr/config/config.yaml"), yaml).unwrap();
+            Ok(())
+        });
+        assert_eq!(waited.ok().unwrap().api_key, "abc123");
+        assert!(answer(&base, &base, &bazarr, |_, _| panic!("already there")).is_err());
         std::fs::remove_dir_all(base).unwrap();
     }
 }

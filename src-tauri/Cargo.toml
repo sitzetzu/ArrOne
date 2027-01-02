@@ -13,6 +13,7 @@ arrone-core.workspace = true
 arrone-broker-proto.workspace = true
 arrone-servarr.workspace = true
 arrone-backup.workspace = true
+arrone-bazarr.workspace = true
 arrone-jellyfin.workspace = true
 arrone-qbittorrent.workspace = true
 arrone-platform.workspace = true
